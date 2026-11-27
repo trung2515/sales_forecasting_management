@@ -1,20 +1,58 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import type { ImportPreview } from '../../shared/types';
 import { prisma } from '../db';
 import { parseDelivery } from './parse-delivery';
+import { mergeSchedule } from './merge';
 import { parseSupply } from './parse-supply';
+
+/**
+ * Bỏ phần comment/ghi chú khỏi file trước khi đọc: ExcelJS lỗi
+ * "Cannot read properties of undefined (reading 'comments')" với file lưu bằng
+ * một số công cụ khác Excel. Ta không cần comment nên gỡ đi cho an toàn.
+ */
+async function stripComments(buf: Buffer): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(buf);
+  let changed = false;
+  const relTypes = /relationships\/(comments|vmlDrawing|threadedComment)"/;
+  for (const path of Object.keys(zip.files)) {
+    if (/^xl\/worksheets\/_rels\/.+\.rels$/.test(path)) {
+      const xml = await zip.file(path)!.async('string');
+      const next = xml.replace(/<Relationship\b[^>]*\/>/g, (rel) => (relTypes.test(rel) ? '' : rel));
+      if (next !== xml) {
+        zip.file(path, next);
+        changed = true;
+      }
+    } else if (/^xl\/worksheets\/[^/]+\.xml$/.test(path)) {
+      const xml = await zip.file(path)!.async('string');
+      if (xml.includes('<legacyDrawing')) {
+        zip.file(path, xml.replace(/<legacyDrawing\b[^>]*\/>/g, ''));
+        changed = true;
+      }
+    } else if (/^xl\/(comments|threadedComments|persons)/.test(path) || /^xl\/drawings\/.*\.vml$/.test(path)) {
+      zip.remove(path);
+      changed = true;
+    }
+  }
+  if (!changed) return buf;
+  if (zip.files['[Content_Types].xml']) {
+    const ct = await zip.file('[Content_Types].xml')!.async('string');
+    zip.file('[Content_Types].xml', ct.replace(/<Override\b[^>]*PartName="\/xl\/(comments|threadedComments|persons)[^"]*"[^>]*\/>/g, ''));
+  }
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
 
 async function loadWorkbook(buf: Buffer) {
   const wb = new ExcelJS.Workbook();
-  // ExcelJS nhận ArrayBuffer/Buffer
-  await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  const clean = await stripComments(buf);
+  await wb.xlsx.load(clean as unknown as ArrayBuffer);
   return wb;
 }
 
 export async function buildPreview(opts: {
   monthId: string;
   supply: { name: string; buffer: Buffer };
-  delivery?: { name: string; buffer: Buffer };
+  delivery: { name: string; buffer: Buffer };
   supplySheet?: string;
 }): Promise<ImportPreview & { supplySheets: string[] }> {
   const supplyWb = await loadWorkbook(opts.supply.buffer);
@@ -23,21 +61,13 @@ export async function buildPreview(opts: {
   let mes: ImportPreview['mesDeliveries'] = [];
   let deliverySheet: string | null = null;
 
-  if (opts.delivery) {
+  {
     const dWb = await loadWorkbook(opts.delivery.buffer);
     const del = parseDelivery(dWb, opts.monthId);
     warnings.push(...del.warnings);
     deliverySheet = del.sheet;
     const codes = new Set(sup.rows.map((r) => r.productCode));
-    for (const row of sup.rows) {
-      const s = del.schedule.get(row.productCode);
-      if (s) {
-        row.factoryReturnQty = s.qty;
-        row.factoryReturnDate = s.date;
-        row.channel = s.channel;
-      }
-      row.isKey = del.keyCodes.has(row.productCode);
-    }
+    warnings.push(...mergeSchedule(sup.rows, del));
     const notInPlan = [...del.schedule.keys()].filter((c) => !codes.has(c));
     if (notInPlan.length) {
       warnings.push(`${notInPlan.length} mã có trong lịch trả hàng nhưng không có trong file rà soát: ${notInPlan.slice(0, 10).join(', ')}${notInPlan.length > 10 ? '…' : ''}`);
@@ -60,7 +90,7 @@ export async function buildPreview(opts: {
     rows: sup.rows,
     warnings,
     mesDeliveries: mes,
-    fileNames: [opts.supply.name, opts.delivery?.name].filter(Boolean) as string[],
+    fileNames: [opts.delivery.name, opts.supply.name],
   };
 }
 

@@ -53,7 +53,12 @@ function findMonthBlock(headers: { col: number; label: string }[], month: number
   if (!fcIn) return null;
   const after = headers.filter((h) => h.col > fcIn.col);
   const sx = after.find((h) => /^Lịch\s*SX/i.test(h.label));
-  const opening = after.find((h) => /^Tồn/i.test(h.label) && (!sx || h.col < sx.col));
+  // Mẫu cũ: "Tồn đầu kỳ" nằm sau FC Tháng. Mẫu tinh giản: "Tồn cuối kỳ" (tháng trước) nằm ngay trước FC KH.
+  let opening = after.find((h) => /^Tồn/i.test(h.label) && (!sx || h.col < sx.col));
+  if (!opening) {
+    const start = Math.min(fcIn.col, fcKH?.col ?? fcIn.col);
+    opening = headers.filter((h) => h.col < start && /^Tồn/i.test(h.label)).pop();
+  }
   return { fcKH, fcIn, opening, sx };
 }
 
@@ -94,7 +99,6 @@ export function parseSupply(wb: ExcelJS.Workbook, monthId: string, preferSheet?:
   const cPrice = find(/^Giá hóa đơn \d/i) ?? find(/^Giá hóa đơn/i);
   if (!cCode || !cName) throw new Error('Không tìm thấy cột "Mã hàng" / "Tên hàng" trong file rà soát cung ứng.');
   if (!block.opening) warnings.push('Không tìm thấy cột Tồn đầu kỳ cho tháng này, tồn đầu = 0.');
-  if (!block.sx) warnings.push('Không tìm thấy cột Lịch SX cho tháng này.');
   if (!block.fcKH) warnings.push('Không tìm thấy cột FC KH cho tháng này.');
 
   const columns: Record<string, string> = {};

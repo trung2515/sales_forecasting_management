@@ -84,11 +84,12 @@ api.post(
     const files = req.files as Record<string, Express.Multer.File[]> | undefined;
     const supply = files?.supply?.[0];
     const delivery = files?.delivery?.[0];
+    if (!delivery) return res.status(400).json({ error: 'Thiếu file Lịch trả hàng (file số 1)' });
     if (!supply) return res.status(400).json({ error: 'Thiếu file Rà soát cung ứng (file số 2)' });
     const preview = await buildPreview({
       monthId,
       supply: { name: fixName(supply.originalname), buffer: supply.buffer },
-      delivery: delivery ? { name: fixName(delivery.originalname), buffer: delivery.buffer } : undefined,
+      delivery: { name: fixName(delivery.originalname), buffer: delivery.buffer },
       supplySheet: req.body.supplySheet || undefined,
     });
     res.json(preview);

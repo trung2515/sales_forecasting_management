@@ -66,20 +66,20 @@ export function ImportPage() {
             {exists && <span className="mt-1 block text-xs text-amber-700">Tháng này đã có dữ liệu: import lại sẽ cập nhật kế hoạch, giữ nguyên số đã nhập hằng ngày.</span>}
           </label>
           <FilePick
-            label="File 2 – Rà soát cung ứng (bắt buộc)"
-            hint="FC KH, FC nội bộ, tồn đầu kỳ, lịch SX"
-            file={supply}
-            onChange={(f) => { setSupply(f); setPreview(null); }}
-          />
-          <FilePick
-            label="File 1 – Lịch trả hàng (tùy chọn)"
-            hint="Hàng key, kênh, lịch trả dự kiến, dữ liệu MES"
+            label="File 1 – Lịch trả hàng (bắt buộc)"
+            hint="Lịch trả hàng của nhà máy, hàng key, dữ liệu MES"
             file={delivery}
             onChange={(f) => { setDelivery(f); setPreview(null); }}
           />
+          <FilePick
+            label="File 2 – Rà soát cung ứng (bắt buộc)"
+            hint="FC KH, FC nội bộ, tồn kho"
+            file={supply}
+            onChange={(f) => { setSupply(f); setPreview(null); }}
+          />
         </div>
         <div className="mt-4 flex items-center gap-3">
-          <Button onClick={() => previewM.mutate(undefined)} disabled={!supply || !monthId || previewM.isPending}>
+          <Button onClick={() => previewM.mutate(undefined)} disabled={!supply || !delivery || !monthId || previewM.isPending}>
             <Upload size={16} /> {previewM.isPending ? 'Đang đọc file…' : 'Đọc file & xem trước'}
           </Button>
           <ErrorBox error={previewM.error} />

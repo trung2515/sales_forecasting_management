@@ -203,10 +203,10 @@ export function DailyPage() {
               <th>Tên hàng</th>
               <th>Khách</th>
               <th className="num">FC nội bộ</th>
-              <th className="num bg-sky-100!">Trả thực tế</th>
-              <th className="num bg-sky-100!">Sell-in</th>
-              <th className="num bg-sky-100!">Tồn thực tế</th>
-              <th className="bg-sky-100!">Ghi chú</th>
+              <th className="num w-28 bg-sky-100! pr-3!">Trả thực tế</th>
+              <th className="num w-28 bg-sky-100! pr-3!">Sell-in</th>
+              <th className="num w-28 bg-sky-100! pr-3!">Tồn thực tế</th>
+              <th className="w-48 bg-sky-100! pl-3!">Ghi chú</th>
               <th className="num">Lũy kế sell-in</th>
               <th className="num">% đạt</th>
               <th className="num">Tồn sổ sách</th>
@@ -223,7 +223,7 @@ export function DailyPage() {
                   <td className="text-xs">{row.customer}</td>
                   <td className="num">{n(row.fcInternal)}</td>
                   {FIELDS.map((field, fi) => (
-                    <td key={field} className="px-1! py-0.5!">
+                    <td key={field} className={cn('bg-sky-50/40 px-1! py-0.5!', field === 'note' ? 'w-48' : 'w-28')}>
                       <input
                         data-r={r}
                         data-f={fi}
@@ -235,7 +235,8 @@ export function DailyPage() {
                         inputMode={field === 'note' ? 'text' : 'numeric'}
                         className={cn(
                           'rounded border border-transparent bg-slate-50 px-2 py-1 text-sm outline-none hover:border-slate-300 focus:border-sky-500 focus:bg-white',
-                          field === 'note' ? 'w-40' : 'w-24 text-right tabular-nums',
+                          'w-full',
+                          field === 'note' ? 'text-left' : 'text-right tabular-nums',
                           drafts[row.id]?.[field] !== undefined && 'border-amber-300 bg-amber-50',
                         )}
                       />

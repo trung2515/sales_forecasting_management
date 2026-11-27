@@ -10,7 +10,8 @@ import { getCell, int, normCode, normHeader, parseDate, text } from './excel-uti
 
 export interface DeliveryResult {
   sheet: string | null;
-  schedule: Map<string, { qty: number; date: string | null; channel: string | null }>;
+  /** Lịch trả hàng của nhà máy theo mã: mỗi dòng là một đợt (dùng làm lịch SX) */
+  schedule: Map<string, { qty: number; date: string | null; channel: string | null; row: number }[]>;
   keyCodes: Set<string>;
   mes: { productCode: string; date: string; qty: number }[];
   warnings: string[];
@@ -54,11 +55,8 @@ export function parseDelivery(wb: ExcelJS.Workbook, monthId: string): DeliveryRe
         const qty = int(getCell(monthSheet, r, cQty));
         const date = parseDate(getCell(monthSheet, r, cDate), y);
         const channel = hk ? text(getCell(monthSheet, r, hk.cols[0])) || null : null;
-        const cur = schedule.get(code);
-        if (cur) {
-          cur.qty += qty;
-          if (date && (!cur.date || date < cur.date)) cur.date = date;
-        } else schedule.set(code, { qty, date, channel });
+        if (qty <= 0) continue;
+        schedule.set(code, [...(schedule.get(code) ?? []), { qty, date, channel, row: r }]);
       }
     }
   } else {
