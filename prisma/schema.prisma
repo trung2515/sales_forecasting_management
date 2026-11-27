@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Danh mục mã hàng (mã thương mại)
+model Product {
+  code      String    @id
+  name      String
+  isKey     Boolean   @default(false)
+  channel   String?
+  planRows  PlanRow[]
+  updatedAt DateTime  @updatedAt
+}
+
+/// Một tháng kế hoạch, id dạng "2026-12"
+model Month {
+  id        String        @id
+  createdAt DateTime      @default(now())
+  planRows  PlanRow[]
+  imports   ImportBatch[]
+}
+
+model ImportBatch {
+  id        Int      @id @default(autoincrement())
+  monthId   String
+  month     Month    @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  fileNames String
+  summary   String
+  createdAt DateTime @default(now())
+}
+
+/// Kế hoạch của 1 mã hàng cho 1 khách trong 1 tháng (cố định sau khi import)
+model PlanRow {
+  id                Int               @id @default(autoincrement())
+  monthId           String
+  month             Month             @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  customer          String
+  productCode       String
+  product           Product           @relation(fields: [productCode], references: [code])
+  customerCode      String?
+  price             Float             @default(0)
+  openingStock      Int               @default(0)
+  fcInternal        Int               @default(0)
+  fcCustomer        Int               @default(0)
+  /// Lịch trả dự kiến của nhà máy (file Lịch trả hàng)
+  factoryReturnQty  Int?
+  factoryReturnDate String?
+  note              String?
+  sortOrder         Int               @default(0)
+  batches           ProductionBatch[]
+  entries           DailyEntry[]
+
+  @@unique([monthId, customer, productCode])
+}
+
+/// Một đợt sản xuất theo lịch (1 mã có thể có nhiều đợt)
+model ProductionBatch {
+  id        Int     @id @default(autoincrement())
+  planRowId Int
+  planRow   PlanRow @relation(fields: [planRowId], references: [id], onDelete: Cascade)
+  qty       Int
+  /// YYYY-MM-DD, null nếu chưa rõ ngày
+  date      String?
+  note      String?
+}
+
+/// Số liệu nhập hằng ngày
+model DailyEntry {
+  id          Int      @id @default(autoincrement())
+  planRowId   Int
+  planRow     PlanRow  @relation(fields: [planRowId], references: [id], onDelete: Cascade)
+  /// YYYY-MM-DD
+  date        String
+  /// Nhà máy trả thực tế trong ngày
+  delivered   Int?
+  /// Sell-in trong ngày
+  sellIn      Int?
+  /// Tồn kho thực tế kiểm đếm cuối ngày
+  stockActual Int?
+  note        String?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([planRowId, date])
+}
+
+model Setting {
+  key   String @id
+  value String
+}
