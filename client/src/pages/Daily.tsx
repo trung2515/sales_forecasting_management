@@ -10,7 +10,7 @@ import { api } from '../lib/api';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
 import { cn, dmy, n, parseNum, pct } from '../lib/format';
 
-const FIELDS = ['delivered', 'sellIn', 'stockActual', 'note'] as const;
+const FIELDS = ['sellIn', 'stockActual', 'delivered', 'note'] as const;
 type Field = (typeof FIELDS)[number];
 type Draft = Partial<Record<Field, string>>;
 
@@ -203,9 +203,9 @@ export function DailyPage() {
               <th>Tên hàng</th>
               <th>Khách</th>
               <th className="num">FC nội bộ</th>
-              <th className="num w-28 bg-sky-100! pr-3!">Trả thực tế</th>
               <th className="num w-28 bg-sky-100! pr-3!">Sell-in</th>
-              <th className="num w-28 bg-sky-100! pr-3!">Tồn thực tế</th>
+              <th className="num w-28 bg-sky-100! pr-3!">Tồn kho TT</th>
+              <th className="num w-28 bg-sky-100! pr-3!">Trả hàng TT</th>
               <th className="w-48 bg-sky-100! pl-3!">Ghi chú</th>
               <th className="num">Lũy kế sell-in</th>
               <th className="num">% đạt</th>

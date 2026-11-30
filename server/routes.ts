@@ -3,7 +3,8 @@ import multer from 'multer';
 import { z } from 'zod';
 import { todayISO } from '../shared/calc';
 import type { ImportPreview } from '../shared/types';
-import { exportBoard, loadBoard } from './board';
+import { loadBoard } from './board';
+import { exportBoard } from './export';
 import { getSettings, prisma, saveSettings } from './db';
 import { buildPreview, commitPreview } from './import';
 
