@@ -1,9 +1,10 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { daySeries, ratioLevel, trackDeliveries, type BatchStatus, type DayCell, type DeliveryTrack } from '../../../shared/calc';
 import type { EntryDTO, Level, MonthBoardDTO } from '../../../shared/types';
 import type { ComputedRow } from '../lib/app-state';
 import { cn, n } from '../lib/format';
-import { Segmented } from './ui';
+import { Button, Segmented } from './ui';
+import { ChevronLeft, ChevronRight, LocateFixed } from 'lucide-react';
 
 type Metric = 'sellIn' | 'stock' | 'delivered';
 type Mode = Metric | 'all';
@@ -46,6 +47,17 @@ interface RowData {
 
 export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow[]; board: MonthBoardDTO; asOf: string; onOpen: (id: number) => void }) {
   const [mode, setMode] = useState<Mode>('all');
+  const scroller = useRef<HTMLDivElement>(null);
+  const STICKY_W = 312; // Mã hàng 180 + FC 76 + nhãn 56
+
+  /** Cuộn ngang để cột ngày `iso` nằm ngay sau phần cột cố định bên trái */
+  const scrollToDate = (iso: string, smooth = true) => {
+    const el = scroller.current;
+    const th = el?.querySelector<HTMLElement>(`th[data-date="${iso}"]`);
+    if (!el || !th) return;
+    el.scrollTo({ left: Math.max(0, th.offsetLeft - STICKY_W), behavior: smooth ? 'smooth' : 'auto' });
+  };
+  const scrollDays = (n: number) => scroller.current?.scrollBy({ left: n * 56, behavior: 'smooth' });
   const metrics: Metric[] = mode === 'all' ? ['sellIn', 'stock', 'delivered'] : [mode];
 
   const data = useMemo<RowData[]>(() => {
@@ -67,11 +79,22 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
   const totalDayTarget = data.reduce((t, r) => t + r.item.m.dayTarget, 0);
   const totalFc = data.reduce((t, r) => t + r.item.row.fcInternal, 0);
 
+  // Mở bảng: tự cuộn tới vài ngày trước ngày "tính đến"
+  useEffect(() => {
+    const d = new Date(asOf + 'T00:00:00');
+    d.setDate(d.getDate() - 3);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const t = setTimeout(() => scrollToDate(iso.startsWith(asOf.slice(0, 7)) ? iso : asOf.slice(0, 8) + '01', false), 50);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asOf, data.length > 0]);
+
   if (!data.length) return <div className="p-6 text-sm text-slate-500">Không có dòng nào.</div>;
 
   const dayHead = (d: DayCell) => (
     <th
       key={d.date}
+      data-date={d.date}
       className={cn('num w-14! min-w-14 px-1! text-center!', !d.working && 'bg-slate-200!', d.date === asOf && 'bg-brand-200! text-brand-900!')}
       title={d.date.split('-').reverse().join('/')}
     >
@@ -184,9 +207,23 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
   );
 
   return (
-    <div className="min-w-0 space-y-2">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
         <Segmented value={mode} onChange={setMode} options={MODES.map((m) => ({ value: m.key, label: m.label }))} />
+        <div className="flex items-center gap-1">
+          <Button variant="secondary" className="px-2! py-1!" onClick={() => scrollDays(-7)} title="Lùi 7 ngày">
+            <ChevronLeft size={15} /> Tuần trước
+          </Button>
+          <Button variant="secondary" className="px-2! py-1!" onClick={() => scrollToDate(asOf)} title="Cuộn tới ngày đang tính đến">
+            <LocateFixed size={15} /> Hôm nay
+          </Button>
+          <Button variant="secondary" className="px-2! py-1!" onClick={() => scrollDays(7)} title="Tới 7 ngày">
+            Tuần sau <ChevronRight size={15} />
+          </Button>
+          <Button variant="ghost" className="px-2! py-1! text-xs" onClick={() => scroller.current?.scrollTo({ left: scroller.current.scrollWidth, behavior: 'smooth' })} title="Cuộn tới cuối tháng">
+            Cuối tháng
+          </Button>
+        </div>
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1">
             <span className="inline-block h-3 w-5 outline outline-1 outline-dashed outline-violet-400" /> Ngày có lịch SX (KH)
@@ -209,7 +246,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
         </div>
       </div>
 
-      <div className="min-h-[400px] w-full max-w-full overflow-auto rounded-lg border border-slate-200" style={{ maxHeight: 'calc(100vh - 200px)' }}>
+      <div ref={scroller} className="min-h-[320px] w-full max-w-full flex-1 overflow-auto rounded-lg border border-slate-200">
         <table className="tbl w-max!">
           <thead>
             <tr>
