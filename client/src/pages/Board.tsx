@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ALERT_LABEL, sumTotals } from '../../../shared/calc';
+import { ALERT_LABEL, sumTotals, trackDeliveries, type DeliveryTrack } from '../../../shared/calc';
+import { BoardTimeline } from '../components/BoardTimeline';
 import { Filters, useFilters } from '../components/Filters';
 import { RowDetail } from '../components/RowDetail';
 import { Card, Empty, ErrorBox, LevelBadge, ProgressBar } from '../components/ui';
@@ -12,8 +13,9 @@ type SortKey = 'default' | 'projectedPct' | 'pct' | 'fcValue' | 'level';
 const LEVEL_ORDER = { red: 0, yellow: 1, gray: 2, green: 3 };
 
 export function BoardPage() {
-  const { monthId } = useAppState();
-  const { computed, isLoading, error } = useBoard();
+  const { monthId, asOf } = useAppState();
+  const { data, computed, isLoading, error } = useBoard();
+  const [view, setView] = useState<'summary' | 'timeline'>('summary');
   const { f, setF, customers, filtered } = useFilters(computed);
   const [sort, setSort] = useState<SortKey>('default');
   const [detail, setDetail] = useState<number | null>(null);
@@ -28,6 +30,11 @@ export function BoardPage() {
     return list;
   }, [filtered, sort]);
   const totals = useMemo(() => sumTotals(filtered), [filtered]);
+  const tracks = useMemo(() => {
+    const m = new Map<number, DeliveryTrack>();
+    if (data) for (const c of computed) m.set(c.row.id, trackDeliveries(c.row, data.entries, asOf));
+    return m;
+  }, [computed, data, asOf]);
 
   if (!monthId) return <Empty>Chưa có dữ liệu. <Link to="/import" className="text-sky-700 underline">Import đầu tháng</Link></Empty>;
   if (isLoading) return <div className="text-sm text-slate-500">Đang tải…</div>;
@@ -43,10 +50,25 @@ export function BoardPage() {
 
   return (
     <Card
-      title="Bảng quản lý tháng"
+      title={
+        <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-sm font-normal">
+          {(['summary', 'timeline'] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={v === view ? 'bg-sky-700 px-3 py-1 text-white' : 'bg-white px-3 py-1 text-slate-600 hover:bg-slate-50'}
+            >
+              {v === 'summary' ? 'Tổng hợp' : 'Theo ngày'}
+            </button>
+          ))}
+        </div>
+      }
       actions={<Filters f={f} setF={setF} customers={customers} count={rows.length} />}
       className="flex h-full flex-col"
     >
+      {view === 'timeline' && data ? (
+        <BoardTimeline rows={rows} board={data} asOf={asOf} onOpen={setDetail} />
+      ) : (
       <div className="max-h-[calc(100vh-190px)] overflow-auto">
         <table className="tbl w-full">
           <thead>
@@ -59,6 +81,7 @@ export function BoardPage() {
               {th('FC nội bộ', 'fcValue')}
               <th className="num">Lịch SX</th>
               <th className="num">Trả TT</th>
+              <th>Tiến độ trả hàng</th>
               <th className="num">Sell-in</th>
               {th('% đạt', 'pct', '')}
               {th('Dự báo', 'projectedPct')}
@@ -71,7 +94,7 @@ export function BoardPage() {
           </thead>
           <tbody>
             {rows.map((c) => (
-              <BoardRow key={c.row.id} c={c} onOpen={() => setDetail(c.row.id)} />
+              <BoardRow key={c.row.id} c={c} track={tracks.get(c.row.id)} onOpen={() => setDetail(c.row.id)} />
             ))}
           </tbody>
           <tfoot>
@@ -81,6 +104,7 @@ export function BoardPage() {
               <td className="num px-2 text-sm">{n(totals.fcInternal)}</td>
               <td />
               <td className="num px-2 text-sm">{n(totals.delivered)}</td>
+              <td />
               <td className="num px-2 text-sm">{n(totals.sellIn)}</td>
               <td className="px-2 text-sm">{pct(totals.pct)}</td>
               <td className="num px-2 text-sm">{pct(totals.projectedPct)}</td>
@@ -91,12 +115,13 @@ export function BoardPage() {
           </tfoot>
         </table>
       </div>
+      )}
       {detailRow && <RowDetail item={detailRow} onClose={() => setDetail(null)} />}
     </Card>
   );
 }
 
-function BoardRow({ c, onOpen }: { c: ComputedRow; onOpen: () => void }) {
+function BoardRow({ c, track, onOpen }: { c: ComputedRow; track?: DeliveryTrack; onOpen: () => void }) {
   const { row, m } = c;
   const nextBatch = row.batches.find((b) => b.date);
   return (
@@ -121,6 +146,9 @@ function BoardRow({ c, onOpen }: { c: ComputedRow; onOpen: () => void }) {
         )}
       </td>
       <td className={`num ${m.factoryLateQty > 0 ? 'text-amber-700' : ''}`}>{n(m.deliveredMTD)}</td>
+      <td>
+        <DeliveryBadges track={track} />
+      </td>
       <td className="num">{n(m.sellInMTD)}</td>
       <td>
         <div className="flex items-center gap-2">
@@ -142,5 +170,24 @@ function BoardRow({ c, onOpen }: { c: ComputedRow; onOpen: () => void }) {
         {m.alerts.map((a) => ALERT_LABEL[a.type]).join(' · ')}
       </td>
     </tr>
+  );
+}
+
+function DeliveryBadges({ track }: { track?: DeliveryTrack }) {
+  if (!track || !track.summary.batches) return <span className="text-xs text-slate-400">Không có lịch</span>;
+  const s = track.summary;
+  const chip = (text: string, cls: string) => <span className={`rounded px-1.5 py-0.5 text-[11px] ${cls}`}>{text}</span>;
+  return (
+    <div
+      className="flex flex-wrap gap-1"
+      title={track.batches
+        .map((b) => `${b.date ? b.date.split('-').reverse().slice(0, 2).join('/') : '?'}: ${b.delivered.toLocaleString('vi-VN')}/${b.qty.toLocaleString('vi-VN')}${b.daysDiff ? ` (${b.daysDiff > 0 ? 'trễ' : 'sớm'} ${Math.abs(b.daysDiff)} ngày)` : ''}`)
+        .join('\n')}
+    >
+      {chip(`${s.done}/${s.batches} đợt`, 'bg-slate-100 text-slate-700')}
+      {s.early > 0 && chip(`${s.early} sớm`, 'bg-sky-100 text-sky-800')}
+      {s.late > 0 && chip(`${s.late} trễ`, 'bg-amber-100 text-amber-900')}
+      {s.overdue > 0 && chip(`${s.overdue} quá hạn`, 'bg-rose-100 text-rose-700')}
+    </div>
   );
 }

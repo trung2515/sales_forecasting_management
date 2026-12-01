@@ -312,3 +312,157 @@ export const ALERT_LABEL: Record<string, string> = {
   stock_diff: 'Lệch kho',
   over_fc_customer: 'Vượt FC khách',
 };
+
+// ---------- Theo dõi trả hàng so với lịch SX ----------
+
+export type BatchStatus = 'early' | 'on_time' | 'late' | 'partial' | 'overdue' | 'pending' | 'no_date';
+
+export interface BatchTrack {
+  date: string | null;
+  qty: number;
+  note?: string | null;
+  delivered: number;
+  /** Các lần trả được tính cho đợt này (phân bổ theo thứ tự thời gian) */
+  pieces: { date: string; qty: number }[];
+  /** Ngày trả đủ (nếu đã đủ) */
+  doneDate: string | null;
+  /** Lệch so với lịch (ngày): âm = sớm, dương = trễ. Chưa trả đủ thì tính đến ngày "tính đến" */
+  daysDiff: number | null;
+  status: BatchStatus;
+}
+
+export interface DeliveryTrack {
+  batches: BatchTrack[];
+  /** Hàng trả vượt lịch SX */
+  extra: { date: string; qty: number }[];
+  /** Trạng thái theo ngày trả: ngày đó trả cho đợt sớm/đúng/trễ */
+  byDate: Record<string, BatchStatus>;
+  summary: { batches: number; done: number; early: number; onTime: number; late: number; overdue: number };
+}
+
+export function daysBetween(a: string, b: string) {
+  const [y1, m1, d1] = a.split('-').map(Number);
+  const [y2, m2, d2] = b.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+export const BATCH_STATUS_LABEL: Record<BatchStatus, string> = {
+  early: 'Trả sớm',
+  on_time: 'Đúng hạn',
+  late: 'Trả trễ',
+  partial: 'Đang trả',
+  overdue: 'Quá hạn',
+  pending: 'Chưa đến hạn',
+  no_date: 'Chưa có ngày',
+};
+
+/**
+ * Phân bổ các lần trả hàng thực tế vào các đợt lịch SX theo thứ tự thời gian (FIFO),
+ * để biết mỗi đợt được trả sớm, đúng hạn hay trễ.
+ */
+export function trackDeliveries(row: PlanRowDTO, entries: EntryDTO[], asOfRaw: string): DeliveryTrack {
+  const asOf = clampAsOf(row.monthId, asOfRaw);
+  const deliveries = entries
+    .filter((e) => e.planRowId === row.id && e.date <= asOf && (e.delivered ?? 0) > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((e) => ({ date: e.date, qty: e.delivered! }));
+  const batches: BatchTrack[] = [...row.batches]
+    .filter((b) => b.qty > 0)
+    .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+    .map((b) => ({ date: b.date, qty: b.qty, note: b.note, delivered: 0, pieces: [], doneDate: null, daysDiff: null, status: 'pending' as BatchStatus }));
+
+  const extra: { date: string; qty: number }[] = [];
+  let bi = 0;
+  for (const d of deliveries) {
+    let left = d.qty;
+    while (left > 0 && bi < batches.length) {
+      const b = batches[bi];
+      const take = Math.min(left, b.qty - b.delivered);
+      b.delivered += take;
+      b.pieces.push({ date: d.date, qty: take });
+      left -= take;
+      if (b.delivered >= b.qty) {
+        b.doneDate = d.date;
+        bi++;
+      }
+    }
+    if (left > 0) extra.push({ date: d.date, qty: left });
+  }
+
+  const byDate: Record<string, BatchStatus> = {};
+  const summary = { batches: batches.length, done: 0, early: 0, onTime: 0, late: 0, overdue: 0 };
+  for (const b of batches) {
+    if (!b.date) {
+      b.status = b.delivered >= b.qty ? 'on_time' : 'no_date';
+    } else if (b.doneDate) {
+      b.daysDiff = daysBetween(b.date, b.doneDate);
+      b.status = b.daysDiff < 0 ? 'early' : b.daysDiff === 0 ? 'on_time' : 'late';
+    } else if (b.date < asOf) {
+      b.daysDiff = daysBetween(b.date, asOf);
+      b.status = 'overdue';
+    } else {
+      b.status = b.delivered > 0 ? 'partial' : 'pending';
+    }
+    if (b.doneDate) summary.done++;
+    if (b.status === 'early') summary.early++;
+    if (b.status === 'on_time') summary.onTime++;
+    if (b.status === 'late') summary.late++;
+    if (b.status === 'overdue') summary.overdue++;
+    // Màu của ngày trả: theo đợt mà lần trả đó được tính vào
+    for (const p of b.pieces) {
+      const st: BatchStatus = !b.date ? 'on_time' : p.date < b.date ? 'early' : p.date === b.date ? 'on_time' : 'late';
+      const prev = byDate[p.date];
+      byDate[p.date] = prev === 'late' || st === 'late' ? 'late' : prev === 'early' || st === 'early' ? 'early' : st;
+    }
+  }
+  return { batches, extra, byDate, summary };
+}
+
+// ---------- Số liệu theo ngày của 1 dòng ----------
+
+export interface DayCell {
+  date: string;
+  sellIn: number | null;
+  delivered: number | null;
+  /** Tồn cuối ngày: số kiểm thực tế nếu có, không thì tồn sổ sách */
+  stock: number | null;
+  stockCounted: boolean;
+  planned: number;
+  future: boolean;
+  working: boolean;
+}
+
+export function daySeries(row: PlanRowDTO, entries: EntryDTO[], asOfRaw: string, s: Settings): DayCell[] {
+  const asOf = clampAsOf(row.monthId, asOfRaw);
+  const wd = new Set(workingDays(row.monthId, s));
+  const mine = new Map<string, EntryDTO>();
+  for (const e of entries) if (e.planRowId === row.id) mine.set(e.date, e);
+  const plannedBy = new Map<string, number>();
+  for (const b of row.batches) if (b.date) plannedBy.set(b.date, (plannedBy.get(b.date) ?? 0) + b.qty);
+
+  // Tồn chạy: bắt đầu từ tồn đầu kỳ (nếu có); gặp ngày kiểm kho thì lấy số kiểm
+  let stock: number | null = row.openingStock;
+  return monthDays(row.monthId).map((d) => {
+    const e = mine.get(d);
+    const future = d > asOf;
+    let counted = false;
+    if (!future) {
+      if (e?.stockActual != null) {
+        stock = e.stockActual;
+        counted = true;
+      } else if (stock != null) {
+        stock += (e?.delivered ?? 0) - (e?.sellIn ?? 0);
+      }
+    }
+    return {
+      date: d,
+      sellIn: e?.sellIn ?? null,
+      delivered: e?.delivered ?? null,
+      stock: future ? null : stock,
+      stockCounted: counted,
+      planned: plannedBy.get(d) ?? 0,
+      future,
+      working: wd.has(d),
+    };
+  });
+}

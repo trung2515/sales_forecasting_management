@@ -25,7 +25,27 @@ export interface MonthInfo {
 
 export type PreviewResponse = ImportPreview & { supplySheets: string[] };
 
+export interface SellInImport {
+  sheet: string;
+  byDate: Record<string, Record<number, number>>;
+  dates: string[];
+  summary: { lines: number; matchedQty: number; pendingQty: number; outside: number };
+  unmatchedCustomers: { name: string; qty: number }[];
+  unmatchedProducts: { customer: string; code: string; qty: number }[];
+}
+
+export interface StockImport {
+  sheet: string;
+  rows: { planRowId: number; north: number; south: number; total: number }[];
+  unmatched: number;
+  missing: number;
+  shared: string[];
+  warnings: string[];
+}
+
 export const api = {
+  importSellIn: (form: FormData) => request<SellInImport>('/api/daily-import/sell-in', { method: 'POST', body: form }),
+  importStock: (form: FormData) => request<StockImport>('/api/daily-import/stock', { method: 'POST', body: form }),
   months: () => request<MonthInfo[]>('/api/months'),
   deleteMonth: (id: string) => request(`/api/months/${id}`, { method: 'DELETE' }),
   board: (monthId: string) => request<MonthBoardDTO>(`/api/months/${monthId}/board`),

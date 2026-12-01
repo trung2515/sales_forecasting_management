@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { ALERT_LABEL, computeRow, LEVEL_LABEL, monthLabel, sumTotals, workingDays, type Totals } from '../shared/calc';
-import type { Level, PlanRowDTO, RowMetrics } from '../shared/types';
+import type { EntryDTO, Level, PlanRowDTO, RowMetrics } from '../shared/types';
 import { loadBoard } from './board';
 
 // ---------------------------------------------------------------------------
@@ -394,11 +394,11 @@ function sheetAlerts(wb: ExcelJS.Workbook, monthId: string, items: { row: PlanRo
 // ---------------------------------------------------------------------------
 // Sheet 4: Nhập hằng ngày
 // ---------------------------------------------------------------------------
-function sheetDaily(wb: ExcelJS.Workbook, monthId: string, asOf: string, rows: PlanRowDTO[], entries: { planRowId: number; date: string; delivered: number | null; sellIn: number | null; stockActual: number | null; note?: string | null }[]) {
+function sheetDaily(wb: ExcelJS.Workbook, monthId: string, asOf: string, rows: PlanRowDTO[], entries: EntryDTO[]) {
   const ws = wb.addWorksheet('Nhập hằng ngày', { properties: { tabColor: { argb: C.group.actual } } });
   setupSheet(ws, `Số liệu nhập hằng ngày ${monthLabel(monthId)}`);
-  const heads = ['Ngày', 'Khách hàng', 'Mã hàng', 'Tên hàng', 'Sell-in', 'Tồn kho TT', 'Trả hàng TT', 'Ghi chú'];
-  const widths = [12, 14, 14, 46, 11, 11, 11, 40];
+  const heads = ['Ngày', 'Khách hàng', 'Mã hàng', 'Tên hàng', 'Sell-in', 'Tồn MB', 'Tồn MN', 'Tổng tồn', 'Trả hàng TT', 'Ghi chú'];
+  const widths = [12, 14, 14, 46, 11, 11, 11, 11, 11, 40];
   widths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const list = entries
@@ -416,10 +416,10 @@ function sheetDaily(wb: ExcelJS.Workbook, monthId: string, asOf: string, rows: P
       prevDate = e.date;
     }
     const r = ws.getRow(5 + i);
-    r.values = [toDate(e.date), p.customer, p.productCode, p.productName, e.sellIn, e.stockActual, e.delivered, e.note ?? null];
+    r.values = [toDate(e.date), p.customer, p.productCode, p.productName, e.sellIn, e.stockNorth ?? null, e.stockSouth ?? null, e.stockActual, e.delivered, e.note ?? null];
     r.getCell(1).numFmt = DATE;
     r.getCell(1).alignment = { horizontal: 'center' };
-    [5, 6, 7].forEach((c) => (r.getCell(c).numFmt = NUM));
+    [5, 6, 7, 8, 9].forEach((c) => (r.getCell(c).numFmt = NUM));
     bodyRowStyle(r, 1, heads.length, !band);
   });
   ws.views = [{ state: 'frozen', ySplit: 4, showGridLines: false }];

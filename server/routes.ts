@@ -6,7 +6,8 @@ import type { ImportPreview } from '../shared/types';
 import { loadBoard } from './board';
 import { exportBoard } from './export';
 import { getSettings, prisma, saveSettings } from './db';
-import { buildPreview, commitPreview } from './import';
+import { buildPreview, commitPreview, loadWorkbook } from './import';
+import { codeVariants, matchCustomers, parseSellIn, parseStock } from './import/daily';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 const monthIdRe = /^\d{4}-\d{2}$/;
@@ -108,6 +109,126 @@ api.post(
   }),
 );
 
+// ---------- Import dữ liệu hằng ngày (sell-in, tồn kho) ----------
+async function planRowsOf(monthId: string) {
+  return prisma.planRow.findMany({
+    where: { monthId },
+    select: { id: true, customer: true, productCode: true, customerCode: true, fcInternal: true },
+  });
+}
+
+api.post(
+  '/daily-import/sell-in',
+  upload.single('file'),
+  wrap(async (req, res) => {
+    const monthId = String(req.body.monthId ?? '');
+    if (!monthIdRe.test(monthId)) return res.status(400).json({ error: 'Tháng không hợp lệ' });
+    if (!req.file) return res.status(400).json({ error: 'Chưa chọn file sell-in' });
+    const includePending = req.body.includePending === 'true';
+    const wb = await loadWorkbook(req.file.buffer);
+    const { sheet, lines, outside } = parseSellIn(wb, monthId);
+    const rows = await planRowsOf(monthId);
+    const customers: string[] = [...new Set<string>(rows.map((r) => r.customer))];
+    const byKey = new Map<string, number>(rows.map((r) => [`${r.customer}||${r.productCode}`, r.id]));
+    const custCache = new Map<string, string[]>();
+
+    const byDate: Record<string, Record<number, number>> = {};
+    const unCust = new Map<string, number>();
+    const unProd = new Map<string, { customer: string; code: string; qty: number }>();
+    let matchedQty = 0;
+    let pendingQty = 0;
+    for (const l of lines) {
+      if (l.pending && !includePending) {
+        pendingQty += l.qty;
+        continue;
+      }
+      if (!custCache.has(l.customerName)) custCache.set(l.customerName, matchCustomers(l.customerName, customers));
+      const cands = custCache.get(l.customerName)!;
+      if (!cands.length) {
+        unCust.set(l.customerName || '(trống)', (unCust.get(l.customerName || '(trống)') ?? 0) + l.qty);
+        continue;
+      }
+      let id: number | undefined;
+      for (const c of cands) {
+        for (const v of codeVariants(l.productCode)) {
+          id = byKey.get(`${c}||${v}`);
+          if (id) break;
+        }
+        if (id) break;
+      }
+      if (!id) {
+        const k = `${cands[0]}||${l.productCode}`;
+        const cur = unProd.get(k) ?? { customer: cands[0], code: l.productCode, qty: 0 };
+        cur.qty += l.qty;
+        unProd.set(k, cur);
+        continue;
+      }
+      byDate[l.date] ??= {};
+      byDate[l.date][id] = (byDate[l.date][id] ?? 0) + l.qty;
+      matchedQty += l.qty;
+    }
+    res.json({
+      sheet,
+      byDate,
+      dates: Object.keys(byDate).sort(),
+      summary: { lines: lines.length, matchedQty, pendingQty, outside },
+      unmatchedCustomers: [...unCust.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty),
+      unmatchedProducts: [...unProd.values()].sort((a, b) => b.qty - a.qty),
+    });
+  }),
+);
+
+api.post(
+  '/daily-import/stock',
+  upload.single('file'),
+  wrap(async (req, res) => {
+    const monthId = String(req.body.monthId ?? '');
+    if (!monthIdRe.test(monthId)) return res.status(400).json({ error: 'Tháng không hợp lệ' });
+    if (!req.file) return res.status(400).json({ error: 'Chưa chọn file tồn kho' });
+    const wb = await loadWorkbook(req.file.buffer);
+    const { sheet, lines } = parseStock(wb);
+    const rows = await planRowsOf(monthId);
+    const byCode = new Map<string, typeof rows>();
+    const byCustCode = new Map<string, typeof rows>();
+    for (const r of rows) {
+      byCode.set(r.productCode, [...(byCode.get(r.productCode) ?? []), r]);
+      if (r.customerCode) byCustCode.set(r.customerCode, [...(byCustCode.get(r.customerCode) ?? []), r]);
+    }
+    const out: { planRowId: number; north: number; south: number; total: number }[] = [];
+    const used = new Set<string>();
+    const warnings: string[] = [];
+    const shared: string[] = [];
+    let unmatched = 0;
+    for (const l of lines) {
+      let cands: typeof rows | undefined;
+      let code = l.productCode;
+      for (const v of codeVariants(l.productCode)) {
+        cands = byCode.get(v);
+        if (cands) {
+          code = v;
+          break;
+        }
+      }
+      if (!cands && l.altCode) cands = byCustCode.get(l.altCode);
+      if (!cands?.length) {
+        unmatched++;
+        continue;
+      }
+      if (used.has(code)) {
+        warnings.push(`Mã ${code} xuất hiện nhiều dòng trong file tồn (dòng ${l.row}), chỉ lấy dòng đầu tiên.`);
+        continue;
+      }
+      used.add(code);
+      // Tồn kho tính theo mã: nếu mã có ở nhiều khách thì gán cho khách có FC nội bộ lớn nhất (giống lịch SX)
+      const target = [...cands].sort((a, b) => b.fcInternal - a.fcInternal)[0];
+      if (cands.length > 1) shared.push(`${code} → ${target.customer}`);
+      out.push({ planRowId: target.id, north: l.north, south: l.south, total: l.total });
+    }
+    const missing = rows.filter((r) => !out.some((o) => o.planRowId === r.id)).length;
+    res.json({ sheet, rows: out, unmatched, missing, shared, warnings });
+  }),
+);
+
 // ---------- Nhập hằng ngày ----------
 const optInt = z.number().int().nullable().optional();
 const entrySchema = z.object({
@@ -116,6 +237,8 @@ const entrySchema = z.object({
   delivered: optInt,
   sellIn: optInt,
   stockActual: optInt,
+  stockNorth: optInt,
+  stockSouth: optInt,
   note: z.string().nullable().optional(),
 });
 
@@ -133,9 +256,15 @@ api.put(
         const next = {
           delivered: e.delivered !== undefined ? e.delivered : (cur?.delivered ?? null),
           sellIn: e.sellIn !== undefined ? e.sellIn : (cur?.sellIn ?? null),
+          stockNorth: e.stockNorth !== undefined ? e.stockNorth : (cur?.stockNorth ?? null),
+          stockSouth: e.stockSouth !== undefined ? e.stockSouth : (cur?.stockSouth ?? null),
           stockActual: e.stockActual !== undefined ? e.stockActual : (cur?.stockActual ?? null),
           note: e.note !== undefined ? e.note || null : (cur?.note ?? null),
         };
+        // Tổng tồn = MB + MN khi có nhập theo miền
+        if (e.stockNorth !== undefined || e.stockSouth !== undefined) {
+          next.stockActual = next.stockNorth == null && next.stockSouth == null ? null : (next.stockNorth ?? 0) + (next.stockSouth ?? 0);
+        }
         const empty = next.delivered == null && next.sellIn == null && next.stockActual == null && !next.note;
         if (empty) {
           if (cur) {

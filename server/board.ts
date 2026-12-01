@@ -41,6 +41,8 @@ export async function loadBoard(monthId: string): Promise<MonthBoardDTO> {
       delivered: e.delivered,
       sellIn: e.sellIn,
       stockActual: e.stockActual,
+      stockNorth: e.stockNorth,
+      stockSouth: e.stockSouth,
       note: e.note,
     })),
   };

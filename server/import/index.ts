@@ -42,7 +42,7 @@ async function stripComments(buf: Buffer): Promise<Buffer> {
   return zip.generateAsync({ type: 'nodebuffer' });
 }
 
-async function loadWorkbook(buf: Buffer) {
+export async function loadWorkbook(buf: Buffer) {
   const wb = new ExcelJS.Workbook();
   const clean = await stripComments(buf);
   await wb.xlsx.load(clean as unknown as ArrayBuffer);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, X } from 'lucide-react';
-import { ALERT_LABEL } from '../../../shared/calc';
+import { ALERT_LABEL, BATCH_STATUS_LABEL, trackDeliveries, type BatchStatus } from '../../../shared/calc';
 import type { BatchDTO } from '../../../shared/types';
 import { api } from '../lib/api';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
@@ -36,6 +36,17 @@ export function RowDetail({ item, onClose }: { item: ComputedRow; onClose: () =>
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['board'] }),
   });
+
+  const track = useMemo(() => trackDeliveries(row, data?.entries ?? [], asOf), [row, data, asOf]);
+  const stCls: Record<BatchStatus, string> = {
+    early: 'bg-sky-100 text-sky-800',
+    on_time: 'bg-emerald-100 text-emerald-800',
+    late: 'bg-amber-100 text-amber-900',
+    partial: 'bg-slate-100 text-slate-700',
+    overdue: 'bg-rose-100 text-rose-700',
+    pending: 'bg-slate-100 text-slate-500',
+    no_date: 'bg-slate-100 text-slate-500',
+  };
 
   let cumSell = 0;
   let cumDel = 0;
@@ -83,6 +94,49 @@ export function RowDetail({ item, onClose }: { item: ComputedRow; onClose: () =>
               ))}
             </div>
           )}
+
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Tiến độ trả hàng so với lịch SX</h3>
+            <table className="tbl w-full">
+              <thead>
+                <tr>
+                  <th>Ngày hẹn</th>
+                  <th className="num">SL lịch</th>
+                  <th className="num">Đã trả</th>
+                  <th>Các lần trả</th>
+                  <th>Đánh giá</th>
+                </tr>
+              </thead>
+              <tbody>
+                {track.batches.map((b, i) => (
+                  <tr key={i}>
+                    <td>{b.date ? dm(b.date) : '–'}</td>
+                    <td className="num">{n(b.qty)}</td>
+                    <td className="num">{n(b.delivered)}</td>
+                    <td className="text-xs">{b.pieces.map((p) => `${dm(p.date)}: ${n(p.qty)}`).join(' · ') || '–'}</td>
+                    <td>
+                      <span className={`rounded px-1.5 py-0.5 text-xs ${stCls[b.status]}`}>
+                        {BATCH_STATUS_LABEL[b.status]}
+                        {b.daysDiff ? ` ${Math.abs(b.daysDiff)} ngày` : ''}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {!track.batches.length && (
+                  <tr>
+                    <td colSpan={5} className="text-slate-400">Chưa có lịch SX</td>
+                  </tr>
+                )}
+                {track.extra.length > 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-xs text-amber-800">
+                      Trả ngoài lịch: {track.extra.map((p) => `${dm(p.date)}: ${n(p.qty)}`).join(' · ')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
 
           <div>
             <div className="mb-2 flex items-center justify-between">
@@ -149,7 +203,9 @@ export function RowDetail({ item, onClose }: { item: ComputedRow; onClose: () =>
                   <th className="num">Lũy kế trả</th>
                   <th className="num">Sell-in</th>
                   <th className="num">Lũy kế sell-in</th>
-                  <th className="num">Tồn thực tế</th>
+                  <th className="num">Tồn MB</th>
+                  <th className="num">Tồn MN</th>
+                  <th className="num">Tổng tồn</th>
                   <th>Ghi chú</th>
                 </tr>
               </thead>
@@ -164,14 +220,16 @@ export function RowDetail({ item, onClose }: { item: ComputedRow; onClose: () =>
                       <td className="num text-slate-500">{n(cumDel)}</td>
                       <td className="num">{n(e.sellIn)}</td>
                       <td className="num text-slate-500">{n(cumSell)}</td>
-                      <td className="num">{n(e.stockActual)}</td>
+                      <td className="num">{n(e.stockNorth)}</td>
+                      <td className="num">{n(e.stockSouth)}</td>
+                      <td className="num font-medium">{n(e.stockActual)}</td>
                       <td className="text-xs">{e.note}</td>
                     </tr>
                   );
                 })}
                 {!entries.length && (
                   <tr>
-                    <td colSpan={7} className="text-slate-400">Chưa nhập số liệu</td>
+                    <td colSpan={9} className="text-slate-400">Chưa nhập số liệu</td>
                   </tr>
                 )}
               </tbody>

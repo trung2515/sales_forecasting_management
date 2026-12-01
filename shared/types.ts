@@ -41,6 +41,8 @@ export interface EntryDTO {
   delivered: number | null;
   sellIn: number | null;
   stockActual: number | null;
+  stockNorth?: number | null;
+  stockSouth?: number | null;
   note?: string | null;
 }
 

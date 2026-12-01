@@ -81,8 +81,12 @@ model DailyEntry {
   delivered   Int?
   /// Sell-in trong ngày
   sellIn      Int?
-  /// Tồn kho thực tế kiểm đếm cuối ngày
+  /// Tồn kho thực tế cuối ngày (tổng = MB + MN)
   stockActual Int?
+  /// Tồn kho miền Bắc
+  stockNorth  Int?
+  /// Tồn kho miền Nam
+  stockSouth  Int?
   note        String?
   updatedAt   DateTime @updatedAt
 
