@@ -15,6 +15,12 @@ const MODES: { key: Mode; label: string }[] = [
   { key: 'delivered', label: 'Trả hàng' },
 ];
 const METRIC_LABEL: Record<Metric, string> = { sellIn: 'Bán', stock: 'Tồn', delivered: 'Trả' };
+const METRIC_PILL: Record<Metric, string> = {
+  sellIn: 'bg-brand-100 text-brand-800',
+  stock: 'bg-sky-100 text-sky-800',
+  delivered: 'bg-violet-100 text-violet-800',
+};
+const metricPill = (m: Metric) => <span className={`inline-block w-9 rounded-md py-0.5 text-center text-[11px] font-semibold ${METRIC_PILL[m]}`}>{METRIC_LABEL[m]}</span>;
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
 const DAY_CLS: Record<Level, string> = {
@@ -140,11 +146,21 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
     return n(r.item.m.currentStock);
   };
 
-  const totalRow = (metric: Metric) => (
-    <tr key={'t' + metric} className="bg-slate-100 font-semibold">
-      <td className="sticky left-0 z-10 w-[180px] min-w-[180px] bg-slate-100 text-xs">TỔNG</td>
-      <td className="num sticky left-[180px] z-10 w-[76px] min-w-[76px] bg-slate-100 px-2! text-xs">{n(totalFc)}</td>
-      <td className="sticky left-[256px] z-10 w-12 min-w-12 border-r border-slate-300 bg-slate-100 text-xs text-slate-600">{METRIC_LABEL[metric]}</td>
+  const totalRow = (metric: Metric, mi: number) => (
+    <tr key={'t' + metric} className={cn('font-semibold [&>td]:bg-brand-50', mi === metrics.length - 1 && '[&>td]:border-b-2 [&>td]:border-b-brand-300')}>
+      {mi === 0 && (
+        <td rowSpan={metrics.length} className="sticky left-0 z-10 w-[180px] min-w-[180px] align-middle text-sm font-bold tracking-wide text-brand-900">
+          TỔNG CỘNG
+          <div className="text-[11px] font-normal text-brand-700">{data.length} mã</div>
+        </td>
+      )}
+      {mi === 0 && (
+        <td rowSpan={metrics.length} className="num sticky left-[180px] z-10 w-[76px] min-w-[76px] px-2! align-middle">
+          <div className="text-sm font-bold text-brand-900">{n(totalFc)}</div>
+          <div className="text-[10px] font-normal text-brand-700">{n(totalDayTarget)}/ngày</div>
+        </td>
+      )}
+      <td className="sticky left-[256px] z-10 w-14 min-w-14 border-r border-slate-300 text-center">{metricPill(metric)}</td>
       {dates.map((d, i) => {
         const v = metric === 'sellIn' ? totals.sellIn[i] : metric === 'stock' ? totals.stock[i] : totals.delivered[i];
         const planned = metric === 'delivered' ? totals.planned[i] : 0;
@@ -157,7 +173,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
           </td>
         );
       })}
-      <td className="num bg-slate-100 text-xs">
+      <td className="num text-xs">
         {metric === 'sellIn'
           ? n(data.reduce((t, r) => t + r.item.m.sellInMTD, 0))
           : metric === 'delivered'
@@ -201,46 +217,50 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
               <th className="num sticky left-[180px] z-30 w-[76px] min-w-[76px] bg-slate-100 px-2!" title="FC nội bộ của tháng">
                 FC
               </th>
-              <th className="sticky left-[256px] z-30 w-12 min-w-12 border-r border-slate-300 bg-slate-100" />
+              <th className="sticky left-[256px] z-30 w-14 min-w-14 border-r border-slate-300 bg-slate-100" />
               {dates.map(dayHead)}
               <th className="num min-w-24">Lũy kế / Hiện tại</th>
             </tr>
           </thead>
           <tbody>
-            {metrics.map(totalRow)}
-            {data.map((r) => (
-              <Fragment key={r.item.row.id}>
-                {metrics.map((metric, mi) => (
-                  <tr
-                    key={metric}
-                    className={cn('cursor-pointer', mi === metrics.length - 1 && metrics.length > 1 && '[&>td]:border-b-slate-300')}
-                    onClick={() => onOpen(r.item.row.id)}
-                  >
-                    {mi === 0 && (
-                      <td rowSpan={metrics.length} className="sticky left-0 z-10 w-[180px] max-w-[180px] bg-white align-top" title={r.item.row.productName}>
-                        <div className="font-mono text-xs">
-                          {r.item.row.productCode}
-                          {r.item.row.isKey && <span className="ml-1 text-[10px] text-violet-600">★</span>}
-                        </div>
-                        <div className="truncate text-[11px] text-slate-500">{r.item.row.productName}</div>
-                        <div className="text-[10px] text-slate-400">{r.item.row.customer}</div>
-                      </td>
-                    )}
-                    {mi === 0 && (
-                      <td rowSpan={metrics.length} className="num sticky left-[180px] z-10 w-[76px] min-w-[76px] bg-white px-2! align-top">
-                        <div className="text-sm font-semibold text-slate-800">{n(r.item.row.fcInternal)}</div>
-                        <div className="text-[10px] text-slate-400" title="Chỉ tiêu ngày = FC ÷ số ngày làm việc">
-                          {n(r.item.m.dayTarget)}/ngày
-                        </div>
-                      </td>
-                    )}
-                    <td className="sticky left-[256px] z-10 border-r border-slate-300 bg-white text-[11px] text-slate-500">{METRIC_LABEL[metric]}</td>
-                    {r.days.map((d) => renderCell(r, d, metric))}
-                    <td className="num text-xs font-medium">{rowTotal(r, metric)}</td>
-                  </tr>
-                ))}
-              </Fragment>
-            ))}
+            {metrics.map((m, mi) => totalRow(m, mi))}
+            {data.map((r, ri) => {
+              // Tô nền xen kẽ theo từng mã để dễ phân biệt nhóm 3 dòng Bán/Tồn/Trả
+              const band = ri % 2 === 1 ? 'bg-slate-50' : 'bg-white';
+              return (
+                <Fragment key={r.item.row.id}>
+                  {metrics.map((metric, mi) => (
+                    <tr
+                      key={metric}
+                      className={cn('group cursor-pointer', mi === metrics.length - 1 && '[&>td]:border-b-2 [&>td]:border-b-slate-300')}
+                      onClick={() => onOpen(r.item.row.id)}
+                    >
+                      {mi === 0 && (
+                        <td rowSpan={metrics.length} className={cn('sticky left-0 z-10 w-[180px] max-w-[180px] align-top', band)} title={r.item.row.productName}>
+                          <div className="flex items-center gap-1">
+                            <span className="font-mono text-[13px] font-bold text-slate-900">{r.item.row.productCode}</span>
+                            {r.item.row.isKey && <span className="rounded bg-violet-100 px-1 text-[9px] font-bold text-violet-700">KEY</span>}
+                          </div>
+                          <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug whitespace-normal text-slate-600">{r.item.row.productName}</div>
+                          <span className="mt-1 inline-block rounded bg-slate-200/70 px-1.5 text-[10px] font-medium text-slate-600">{r.item.row.customer}</span>
+                        </td>
+                      )}
+                      {mi === 0 && (
+                        <td rowSpan={metrics.length} className={cn('num sticky left-[180px] z-10 w-[76px] min-w-[76px] px-2! align-top', band)}>
+                          <div className="text-[15px] font-bold text-brand-700">{n(r.item.row.fcInternal)}</div>
+                          <div className="text-[10px] text-slate-500" title="Chỉ tiêu ngày = FC ÷ số ngày làm việc">
+                            {n(r.item.m.dayTarget)}/ngày
+                          </div>
+                        </td>
+                      )}
+                      <td className={cn('sticky left-[256px] z-10 w-14 min-w-14 border-r border-slate-300 py-1! text-center', band)}>{metricPill(metric)}</td>
+                      {r.days.map((d) => renderCell(r, d, metric))}
+                      <td className={cn('num text-xs font-semibold text-slate-700', band)}>{rowTotal(r, metric)}</td>
+                    </tr>
+                  ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
