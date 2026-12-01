@@ -151,7 +151,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
           .filter(Boolean)
           .join('\n')}
       >
-        {d.planned > 0 && <div className="text-[9px] leading-none text-violet-600">KH {n(d.planned)}</div>}
+        {d.planned > 0 && <div className="text-[9px] leading-none text-violet-600">{n(d.planned)}</div>}
         {d.delivered ? (
           <span className={cn('rounded px-1', st ? DELIVERY_CLS[st] : 'bg-violet-100 text-violet-800')}>{n(d.delivered)}</span>
         ) : overdue ? (
@@ -191,7 +191,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
         const dayRatio = anyEntered && totalDayTarget > 0 ? totals.sellIn[i] / totalDayTarget : null;
         return (
           <td key={d.date} className={cellBase(d)} title={planned ? `Lịch SX: ${n(planned)}` : dayRatio != null ? `${Math.round(dayRatio * 100)}% chỉ tiêu ngày (${n(totalDayTarget)})` : undefined}>
-            {planned > 0 && <div className="text-[9px] font-normal leading-none text-violet-600">KH {n(planned)}</div>}
+            {planned > 0 && <div className="text-[9px] font-normal leading-none text-violet-600">{n(planned)}</div>}
             {v ? <span className={cn('rounded px-1', metric === 'sellIn' && DAY_CLS[ratioLevel(dayRatio, board.settings)])}>{n(v)}</span> : ''}
           </td>
         );
@@ -226,7 +226,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1">
-            <span className="inline-block h-3 w-5 outline outline-1 outline-dashed outline-violet-400" /> Ngày có lịch SX (KH)
+            <span className="inline-block h-3 w-5 outline outline-1 outline-dashed outline-violet-400" /> Ngày có lịch SX (số tím = SL hẹn trả)
           </span>
           <span className="text-slate-500">Bán so với chỉ tiêu ngày:</span>
           <span className="rounded bg-emerald-100 px-1 text-emerald-800">Đạt</span>
