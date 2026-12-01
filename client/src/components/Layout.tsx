@@ -17,7 +17,7 @@ export function Layout() {
   const { months, monthId, setMonthId, asOf, setAsOf } = useAppState();
   return (
     <div className="flex h-full">
-      <aside className="flex w-60 shrink-0 flex-col bg-brand-900 text-slate-300">
+      <aside className="flex w-60 shrink-0 flex-col bg-slate-900 text-slate-300">
         <div className="flex items-center gap-2.5 px-5 py-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-500 text-white shadow">
             <TrendingUp size={20} />
@@ -36,7 +36,7 @@ export function Layout() {
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
-                  isActive ? 'bg-white/10 font-medium text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white',
+                  isActive ? 'bg-brand-500 font-medium text-white shadow-sm shadow-brand-900/40' : 'text-slate-300 hover:bg-white/5 hover:text-white',
                 )
               }
             >
@@ -78,7 +78,7 @@ export function Layout() {
           {monthId && (
             <a
               href={api.exportUrl(monthId, asOf)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-brand-600"
             >
               <FileDown size={16} /> Xuất Excel
             </a>

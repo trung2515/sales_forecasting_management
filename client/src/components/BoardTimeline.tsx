@@ -65,7 +65,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
   const dayHead = (d: DayCell) => (
     <th
       key={d.date}
-      className={cn('num w-14! min-w-14 px-1! text-center!', !d.working && 'bg-slate-200!', d.date === asOf && 'bg-sky-200! text-sky-900!')}
+      className={cn('num w-14! min-w-14 px-1! text-center!', !d.working && 'bg-slate-200!', d.date === asOf && 'bg-brand-200! text-brand-900!')}
       title={d.date.split('-').reverse().join('/')}
     >
       <div className="text-[11px] leading-tight">{d.date.slice(8)}</div>
@@ -74,7 +74,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
   );
 
   const cellBase = (d: DayCell) =>
-    cn('num px-1! py-1! text-xs tabular-nums', !d.working && 'bg-slate-50', d.future && 'text-slate-300', d.date === asOf && 'bg-sky-50');
+    cn('num px-1! py-1! text-xs tabular-nums', !d.working && 'bg-slate-50', d.future && 'text-slate-300', d.date === asOf && 'bg-brand-50');
 
   const renderCell = (r: RowData, d: DayCell, metric: Metric) => {
     if (metric === 'sellIn') {

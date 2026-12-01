@@ -200,7 +200,7 @@ export function DailyPage() {
     return () => window.removeEventListener('beforeunload', h);
   }, [dirtyCount]);
 
-  if (!monthId) return <Empty>Chưa có dữ liệu. <Link to="/import" className="text-sky-700 underline">Import đầu tháng</Link></Empty>;
+  if (!monthId) return <Empty>Chưa có dữ liệu. <Link to="/import" className="font-medium text-brand-600 underline">Import đầu tháng</Link></Empty>;
   if (isLoading) return <div className="text-sm text-slate-500">Đang tải…</div>;
   if (error) return <ErrorBox error={error} />;
 
@@ -276,7 +276,7 @@ export function DailyPage() {
   const sellDatesInMonth = sellImp?.dates.filter((d) => d.startsWith(monthId)) ?? [];
 
   const inputCell = (rowId: number, field: Field, r: number, fi: number) => (
-    <td key={field} className={cn('px-1.5! py-1!', field === 'delivered' || field === 'note' ? 'bg-amber-50/30' : 'bg-brand-50/30')}>
+    <td key={field} className={cn('px-1.5! py-1!', field === 'delivered' || field === 'note' ? 'bg-slate-50' : 'bg-sky-50/50')}>
       <input
         data-r={r}
         data-f={fi}
@@ -466,12 +466,12 @@ export function DailyPage() {
               <th className="sticky left-0 z-20 min-w-60">Sản phẩm</th>
               <th>Khách</th>
               <th className="num">FC nội bộ</th>
-              <th className="num min-w-28 bg-brand-100! pr-4! text-brand-800!">Sell-in</th>
-              <th className="num min-w-28 bg-brand-100! pr-4! text-brand-800!">Tồn MB</th>
-              <th className="num min-w-28 bg-brand-100! pr-4! text-brand-800!">Tồn MN</th>
-              <th className="num min-w-24 bg-brand-200! text-brand-900!">Tổng tồn</th>
-              <th className="num min-w-28 bg-amber-100! pr-4! text-amber-800!">Trả hàng TT</th>
-              <th className="min-w-56 bg-amber-100! pl-4! text-amber-800!">Ghi chú</th>
+              <th className="num min-w-28 bg-sky-100! pr-4! text-sky-800!">Sell-in</th>
+              <th className="num min-w-28 bg-sky-100! pr-4! text-sky-800!">Tồn MB</th>
+              <th className="num min-w-28 bg-sky-100! pr-4! text-sky-800!">Tồn MN</th>
+              <th className="num min-w-24 bg-sky-200! text-sky-900!">Tổng tồn</th>
+              <th className="num min-w-28 bg-slate-200! pr-4! text-slate-700!">Trả hàng TT</th>
+              <th className="min-w-56 bg-slate-200! pl-4! text-slate-700!">Ghi chú</th>
               <th className="num" title="Sell-in trong ngày so với chỉ tiêu ngày = FC nội bộ ÷ số ngày làm việc">
                 Hôm nay
               </th>
@@ -499,7 +499,7 @@ export function DailyPage() {
                   {inputCell(row.id, 'sellIn', r, 0)}
                   {inputCell(row.id, 'stockNorth', r, 1)}
                   {inputCell(row.id, 'stockSouth', r, 2)}
-                  <td className="num bg-brand-50 font-semibold text-brand-900">{total == null ? '' : n(total)}</td>
+                  <td className="num bg-sky-50 font-semibold text-sky-900">{total == null ? '' : n(total)}</td>
                   {inputCell(row.id, 'delivered', r, 3)}
                   {inputCell(row.id, 'note', r, 4)}
                   <td className="num">

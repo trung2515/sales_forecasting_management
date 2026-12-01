@@ -112,8 +112,8 @@ export function DashboardPage() {
               <ComposedChart data={series} margin={{ left: 0, right: 8, top: 14 }}>
                 <defs>
                   <linearGradient id="gActual" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2f7de1" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#2f7de1" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#f97316" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#f97316" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
@@ -122,8 +122,8 @@ export function DashboardPage() {
                 <Tooltip formatter={(v: number, name: string) => [n(v), name]} labelFormatter={(l) => `Ngày ${l}`} contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12 }} />
                 <ReferenceLine x={asOf.slice(8)} stroke="#94a3b8" strokeDasharray="2 2" label={{ value: 'Tính đến', fontSize: 10, fill: '#64748b', position: 'top' }} />
                 <Line dataKey="target" name="Mục tiêu lũy kế" stroke="#94a3b8" strokeDasharray="5 4" dot={false} strokeWidth={1.5} />
-                <Area dataKey="actual" name="Thực tế lũy kế" stroke="#2f7de1" strokeWidth={2.5} fill="url(#gActual)" connectNulls={false} dot={{ r: 2 }} />
-                <Line dataKey="forecast" name="Dự báo" stroke="#f59e0b" strokeDasharray="4 3" dot={false} strokeWidth={2} />
+                <Area dataKey="actual" name="Thực tế lũy kế" stroke="#f97316" strokeWidth={2.5} fill="url(#gActual)" connectNulls={false} dot={{ r: 2 }} />
+                <Line dataKey="forecast" name="Dự báo" stroke="#6366f1" strokeDasharray="4 3" dot={false} strokeWidth={2} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -145,9 +145,9 @@ export function DashboardPage() {
             </ResponsiveContainer>
           </div>
           <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-500">
-            <LegendItem color="#2f7de1" label="Thực tế lũy kế" />
+            <LegendItem color="#f97316" label="Thực tế lũy kế" />
             <LegendItem color="#94a3b8" label="Mục tiêu lũy kế" dashed />
-            <LegendItem color="#f59e0b" label="Dự báo đến cuối tháng" dashed />
+            <LegendItem color="#6366f1" label="Dự báo đến cuối tháng" dashed />
             <LegendItem color="#34d399" label="Ngày đạt" />
             <LegendItem color="#fbbf24" label="Gần đạt" />
             <LegendItem color="#fb7185" label="Không đạt chỉ tiêu ngày" />
