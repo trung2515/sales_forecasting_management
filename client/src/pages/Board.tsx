@@ -49,12 +49,6 @@ export function BoardPage() {
   if (isLoading) return <div className="text-sm text-slate-500">Đang tải…</div>;
   if (error) return <ErrorBox error={error} />;
 
-  const th = (label: string, key: SortKey, cls = 'num') => (
-    <th className={`${cls} cursor-pointer select-none hover:text-brand-700`} onClick={() => setSort(sort === key ? 'default' : key)} title="Bấm để sắp xếp">
-      {label}
-      {sort === key ? ' ↑' : ''}
-    </th>
-  );
   const detailRow = computed.find((c) => c.row.id === detail);
 
   return (
@@ -93,19 +87,29 @@ export function BoardPage() {
               <thead>
                 <tr>
                   <th className="sticky left-0 z-20 min-w-56">Sản phẩm</th>
-                  <th>Khách</th>
-                  {th('FC nội bộ', 'fcValue')}
-                  {showFcKH && <th className="num">FC KH</th>}
-                  <th className="num" title="Đã trả / lịch SX trong tháng">
+                  <th className="w-px px-2!">Khách</th>
+                  <th className="num w-px cursor-pointer px-2! select-none hover:text-brand-700" onClick={() => setSort(sort === 'fcValue' ? 'default' : 'fcValue')} title="FC nội bộ · bấm để sắp xếp">
+                    FC{sort === 'fcValue' ? ' ↑' : ''}
+                  </th>
+                  {showFcKH && <th className="num w-px px-2!">FC KH</th>}
+                  {/* Nhóm bán hàng */}
+                  <th className="num cursor-pointer border-l-2 border-l-brand-200 bg-brand-50! select-none hover:text-brand-700" onClick={() => setSort(sort === 'pct' ? 'default' : 'pct')}>
+                    Sell-in · % đạt{sort === 'pct' ? ' ↑' : ''}
+                  </th>
+                  <th className="num cursor-pointer bg-brand-50! select-none hover:text-brand-700" onClick={() => setSort(sort === 'projectedPct' ? 'default' : 'projectedPct')}>
+                    Dự báo{sort === 'projectedPct' ? ' ↑' : ''}
+                  </th>
+                  <th className="cursor-pointer bg-brand-50! select-none hover:text-brand-700" onClick={() => setSort(sort === 'level' ? 'default' : 'level')}>
+                    Trạng thái{sort === 'level' ? ' ↑' : ''}
+                  </th>
+                  {/* Nhóm cung ứng */}
+                  <th className="num border-l-2 border-l-sky-200 bg-sky-50!" title="Đã trả / lịch SX trong tháng">
                     Trả hàng / Lịch SX
                   </th>
-                  <th>Tiến độ trả</th>
-                  {th('Sell-in · % đạt', 'pct')}
-                  {th('Dự báo', 'projectedPct')}
-                  <th className="num" title="Tồn hiện tại · số ngày đủ bán">
+                  <th className="bg-sky-50!">Tiến độ trả</th>
+                  <th className="num bg-sky-50!" title="Tồn hiện tại · số ngày đủ bán">
                     Tồn kho
                   </th>
-                  {th('Trạng thái', 'level', '')}
                 </tr>
               </thead>
               <tbody>
@@ -118,23 +122,23 @@ export function BoardPage() {
                   <td className="sticky left-0 z-20 bg-slate-50">
                     Tổng <span className="font-normal text-slate-500">({rows.length} mã)</span>
                   </td>
-                  <td />
-                  <td className="num">
+                  <td className="px-2!" />
+                  <td className="num px-2!">
                     {n(totals.fcInternal)}
                     <div className="text-[11px] font-normal text-slate-500">{money(totals.fcInternalValue)}</div>
                   </td>
-                  {showFcKH && <td className="num">{n(totals.fcCustomer)}</td>}
-                  <td className="num">{n(totals.delivered)}</td>
-                  <td />
-                  <td className="num">
+                  {showFcKH && <td className="num px-2!">{n(totals.fcCustomer)}</td>}
+                  <td className="num border-l-2 border-l-brand-200">
                     {n(totals.sellIn)} · {pct(totals.pct)}
                     <div className="text-[11px] font-normal text-slate-500">{money(totals.sellInValue)}</div>
                   </td>
                   <td className="num">{pct(totals.projectedPct)}</td>
-                  <td />
                   <td className="text-xs font-normal">
                     <span className="text-rose-600">{totals.red} đỏ</span> · <span className="text-amber-600">{totals.yellow} vàng</span>
                   </td>
+                  <td className="num border-l-2 border-l-sky-200">{n(totals.delivered)}</td>
+                  <td />
+                  <td />
                 </tr>
               </tfoot>
             </table>
@@ -154,20 +158,14 @@ function BoardRow({ c, track, showFcKH, onOpen }: { c: ComputedRow; track?: Deli
       <td className="sticky left-0 z-10 max-w-60 bg-white group-hover:bg-brand-50">
         <ProductCell code={row.productCode} name={row.productName} isKey={row.isKey} />
       </td>
-      <td>
+      <td className="px-2!">
         <CustomerTag name={row.customer} />
       </td>
-      <td className="num font-medium">{n(row.fcInternal)}</td>
-      {showFcKH && <td className="num text-slate-500">{n(row.fcCustomer)}</td>}
-      <td className="num">
-        <span className={m.factoryLateQty > 0 ? 'font-medium text-amber-700' : ''}>{n(m.deliveredMTD)}</span>
-        <span className="text-slate-400"> / {m.plannedProduction ? n(m.plannedProduction) : '–'}</span>
-        {nextBatch && <div className="text-[11px] text-slate-400">hẹn {dm(nextBatch.date)}{row.batches.length > 1 ? ` (+${row.batches.length - 1} đợt)` : ''}</div>}
-      </td>
-      <td>
-        <DeliveryBadges track={track} />
-      </td>
-      <td className="num">
+      <td className="num px-2! font-medium">{n(row.fcInternal)}</td>
+      {showFcKH && <td className="num px-2! text-slate-500">{n(row.fcCustomer)}</td>}
+
+      {/* Nhóm bán hàng: sell-in · dự báo · trạng thái */}
+      <td className="num border-l-2 border-l-brand-100">
         <div className="flex items-center justify-end gap-2">
           <span className="tabular-nums">{n(m.sellInMTD)}</span>
           <ProgressBar value={m.pct} marker={m.timePct} className="w-12" />
@@ -183,14 +181,24 @@ function BoardRow({ c, track, showFcKH, onOpen }: { c: ComputedRow; track?: Deli
         <span className="font-medium">{pct(m.projectedPct)}</span>
         <div className="text-[11px] text-slate-400">≈ {n(m.projected)}</div>
       </td>
+      <td title={m.alerts.map((a) => `${ALERT_LABEL[a.type]}: ${a.message}`).join('\n')}>
+        <LevelBadge level={m.level} />
+        {m.alerts.length > 0 && <div className="mt-0.5 max-w-36 truncate text-[11px] text-slate-500">{m.alerts.map((a) => ALERT_LABEL[a.type]).join(' · ')}</div>}
+      </td>
+
+      {/* Nhóm cung ứng: trả hàng · tiến độ trả · tồn kho */}
+      <td className="num border-l-2 border-l-sky-100">
+        <span className={m.factoryLateQty > 0 ? 'font-medium text-amber-700' : ''}>{n(m.deliveredMTD)}</span>
+        <span className="text-slate-400"> / {m.plannedProduction ? n(m.plannedProduction) : '–'}</span>
+        {nextBatch && <div className="text-[11px] text-slate-400">hẹn {dm(nextBatch.date)}{row.batches.length > 1 ? ` (+${row.batches.length - 1} đợt)` : ''}</div>}
+      </td>
+      <td>
+        <DeliveryBadges track={track} />
+      </td>
       <td className={`num ${m.stockBase.source !== 'none' && m.currentStock <= 0 ? 'text-rose-600' : ''}`}>
         {m.stockBase.source === 'none' ? <span className="text-xs text-slate-400">chưa nhập</span> : n(m.currentStock)}
         {m.daysOfCover != null && <div className="text-[11px] text-slate-400">đủ {m.daysOfCover.toFixed(1)} ngày</div>}
         {m.lastCount && m.lastCount.diff !== 0 && <div className="text-[11px] text-amber-600">lệch {n(m.lastCount.diff)}</div>}
-      </td>
-      <td title={m.alerts.map((a) => `${ALERT_LABEL[a.type]}: ${a.message}`).join('\n')}>
-        <LevelBadge level={m.level} />
-        {m.alerts.length > 0 && <div className="mt-0.5 max-w-36 truncate text-[11px] text-slate-500">{m.alerts.map((a) => ALERT_LABEL[a.type]).join(' · ')}</div>}
       </td>
     </tr>
   );
