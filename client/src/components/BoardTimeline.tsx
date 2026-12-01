@@ -191,7 +191,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
         </div>
       </div>
 
-      <div className="max-h-[calc(100vh-330px)] overflow-auto rounded-lg border border-slate-200">
+      <div className="min-h-[400px] overflow-auto rounded-lg border border-slate-200" style={{ maxHeight: 'calc(100vh - 200px)' }}>
         <table className="tbl w-max!">
           <thead>
             <tr>

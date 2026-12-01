@@ -5,10 +5,10 @@ import { ChevronLeft, ChevronRight, FileSpreadsheet, Save, X } from 'lucide-reac
 import { clampAsOf, computeRow, monthDays, ratioLevel, sumTotals } from '../../../shared/calc';
 import type { EntryDTO, MonthBoardDTO } from '../../../shared/types';
 import { Filters, useFilters } from '../components/Filters';
-import { Button, Card, CustomerTag, Empty, ErrorBox, Input, LevelBadge, PageHeader, ProductCell, RatioPill } from '../components/ui';
+import { Button, CustomerTag, DateInput, Empty, ErrorBox, LevelBadge, ProductCell, RatioPill } from '../components/ui';
 import { api, type SellInImport, type StockImport } from '../lib/api';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
-import { cn, dm, dmy, n, parseNum, pct } from '../lib/format';
+import { cn, dm, n, parseNum, pct } from '../lib/format';
 
 /** Thứ tự cột nhập: Sell-in | Tồn MB | Tồn MN | (Tổng tồn – tự tính) | Trả hàng TT | Ghi chú */
 const FIELDS = ['sellIn', 'stockNorth', 'stockSouth', 'delivered', 'note'] as const;
@@ -295,53 +295,35 @@ export function DailyPage() {
     </td>
   );
 
+  const settings = data!.settings;
+
   return (
-    <div className="flex h-full flex-col gap-4">
-      <PageHeader
-        title="Nhập hằng ngày"
-        description="Import sell-in và tồn kho từ Excel, nhập tay trả hàng thực tế và ghi chú. Số mới nhập có viền vàng cho đến khi bấm Lưu."
-      />
-      <Card bodyClassName="p-4">
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="flex min-h-full flex-col gap-2">
+      {/* Thanh công cụ gọn: ngày · import · chỉ số · lưu */}
+      <div className="sticky top-0 z-30 -mx-1 space-y-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1">
-            <Button variant="secondary" disabled={idx <= 0} onClick={() => changeDate(days[idx - 1])}>
+            <Button variant="secondary" className="px-2!" disabled={idx <= 0} onClick={() => changeDate(days[idx - 1])} title="Ngày trước">
               <ChevronLeft size={16} />
             </Button>
-            <Input type="date" value={date} min={days[0]} max={days[days.length - 1]} onChange={(e) => e.target.value && changeDate(e.target.value)} />
-            <Button variant="secondary" disabled={idx >= days.length - 1} onClick={() => changeDate(days[idx + 1])}>
+            <DateInput value={date} min={days[0]} max={days[days.length - 1]} onCommit={changeDate} />
+            <Button variant="secondary" className="px-2!" disabled={idx >= days.length - 1} onClick={() => changeDate(days[idx + 1])} title="Ngày sau">
               <ChevronRight size={16} />
             </Button>
+            <span className="ml-1 text-sm font-medium text-slate-700">{WEEKDAY[new Date(date + 'T00:00:00').getDay()]}</span>
           </div>
-          <div className="text-sm text-slate-600">
-            Đang nhập cho <b>{WEEKDAY[new Date(date + 'T00:00:00').getDay()]}, {dmy(date)}</b>
-          </div>
-          <div className="flex-1" />
-          {msg && <span className="text-sm text-emerald-600">{msg}</span>}
-          {dirtyCount > 0 && <span className="text-sm text-amber-700">{dirtyCount} dòng chưa lưu</span>}
-          {dirtyCount > 0 && (
-            <Button variant="ghost" onClick={() => setDrafts({})}>
-              Hủy thay đổi
-            </Button>
-          )}
-          <Button onClick={() => save.mutate()} disabled={!dirtyCount || save.isPending}>
-            <Save size={16} /> {save.isPending ? 'Đang lưu…' : 'Lưu (Ctrl+S)'}
-          </Button>
-        </div>
 
-        {/* Import từ Excel */}
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-          <Button variant="secondary" onClick={() => sellRef.current?.click()} disabled={sellM.isPending}>
-            <FileSpreadsheet size={16} className="text-emerald-600" /> {sellM.isPending ? 'Đang đọc…' : 'Import sell-in'}
+          <span className="mx-1 hidden h-6 w-px bg-slate-200 md:block" />
+          <Button variant="secondary" onClick={() => sellRef.current?.click()} disabled={sellM.isPending} title="Import file Bảng kê đơn đặt hàng bán">
+            <FileSpreadsheet size={16} className="text-emerald-600" /> {sellM.isPending ? 'Đang đọc…' : 'Sell-in'}
           </Button>
-          <label className="flex items-center gap-1.5 text-xs text-slate-600">
+          <label className="flex items-center gap-1 text-xs text-slate-600" title="Tính cả các đơn đang ở trạng thái Chờ duyệt">
             <input type="checkbox" checked={includePending} onChange={(e) => setIncludePending(e.target.checked)} />
-            Tính cả đơn "Chờ duyệt"
+            +chờ duyệt
           </label>
-          <span className="h-5 w-px bg-slate-300" />
-          <Button variant="secondary" onClick={() => stockRef.current?.click()} disabled={stockM.isPending}>
-            <FileSpreadsheet size={16} className="text-emerald-600" /> {stockM.isPending ? 'Đang đọc…' : 'Import tồn kho'}
+          <Button variant="secondary" onClick={() => stockRef.current?.click()} disabled={stockM.isPending} title="Import file Tồn kho nội bộ (TK MB, TK MN)">
+            <FileSpreadsheet size={16} className="text-emerald-600" /> {stockM.isPending ? 'Đang đọc…' : 'Tồn kho'}
           </Button>
-          <span className="text-xs text-slate-500">Số được điền vào ô (viền vàng) cho ngày đang chọn, kiểm tra rồi bấm Lưu.</span>
           <input
             ref={sellRef}
             type="file"
@@ -364,19 +346,76 @@ export function DailyPage() {
               e.target.value = '';
             }}
           />
+
+          <span className="mx-1 hidden h-6 w-px bg-slate-200 md:block" />
+          <Chip label="Hôm nay" value={tot.dayPct} level={ratioLevel(tot.dayPct, settings)} title={`Bán ${n(tot.daySellIn)} / chỉ tiêu ngày ${n(tot.dayTarget)}`} />
+          <Chip
+            label="Lũy kế"
+            value={tot.cumPct}
+            level={ratioLevel(tot.cumPct, settings)}
+            title={`Đã bán ${n(tot.sellIn)} / cần ${n(tot.cumTarget)} đến hôm nay · cần ~${n(tot.requiredDaily)}/ngày để kịp FC ${n(tot.fcInternal)}`}
+          />
+          <span className="text-xs text-slate-500" title="Phần FC còn thiếu chia cho số ngày làm việc còn lại">
+            cần <b className="text-slate-700">~{n(tot.requiredDaily)}</b>/ngày
+          </span>
+
+          <div className="flex-1" />
+          {msg && <span className="max-w-64 truncate text-xs text-emerald-600" title={msg}>{msg}</span>}
+          {dirtyCount > 0 && <span className="text-xs font-medium text-amber-700">{dirtyCount} dòng chưa lưu</span>}
+          {dirtyCount > 0 && (
+            <Button variant="ghost" className="px-2!" onClick={() => setDrafts({})}>
+              Hủy
+            </Button>
+          )}
+          <Button onClick={() => save.mutate()} disabled={!dirtyCount || save.isPending} title="Ctrl+S">
+            <Save size={16} /> {save.isPending ? 'Đang lưu…' : 'Lưu'}
+          </Button>
         </div>
-        <ErrorBox error={sellM.error || stockM.error || saveAllSellIn.error} />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Filters f={f} setF={setF} customers={customers} count={filtered.length} />
+          <span
+            className="cursor-help rounded-full border border-slate-300 px-1.5 text-xs text-slate-500"
+            title={'Sell-in là số trong ngày · Tổng tồn = Tồn MB + Tồn MN · Enter / ↑↓ để di chuyển · dán (Ctrl+V) được cả cột từ Excel · để trống ô rồi Lưu để xóa số · ô viền vàng là số chưa lưu'}
+          >
+            ?
+          </span>
+        </div>
+
+        <ErrorBox error={sellM.error || stockM.error || saveAllSellIn.error || save.error} />
 
         {sellImp && (
-          <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-xs text-slate-700">
+          <div className="rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-1.5 text-xs text-slate-700">
             <div className="flex flex-wrap items-center gap-2">
-              <b>Sell-in:</b> {sellImp.fileName} · {n(sellImp.summary.matchedQty)} SP khớp kế hoạch trong {sellDatesInMonth.length} ngày
-              {sellImp.summary.pendingQty > 0 && <> · bỏ qua {n(sellImp.summary.pendingQty)} SP đơn chờ duyệt</>}
-              {sellImp.summary.outside > 0 && <> · {sellImp.summary.outside} dòng ngoài tháng</>}
+              <b>Sell-in:</b> {sellImp.fileName} · {n(sellImp.summary.matchedQty)} SP khớp, {sellDatesInMonth.length} ngày
+              {sellImp.summary.pendingQty > 0 && <> · bỏ {n(sellImp.summary.pendingQty)} SP chờ duyệt</>}
+              {(sellImp.unmatchedCustomers.length > 0 || sellImp.unmatchedProducts.length > 0) && (
+                <details className="inline">
+                  <summary className="cursor-pointer text-amber-800">
+                    · không khớp: {sellImp.unmatchedCustomers.length} khách, {sellImp.unmatchedProducts.length} mã
+                  </summary>
+                  <div className="mt-1 grid max-h-40 gap-3 overflow-auto md:grid-cols-2">
+                    <ul className="space-y-0.5">
+                      {sellImp.unmatchedCustomers.map((c) => (
+                        <li key={c.name}>
+                          Khách <b>{c.name}</b>: {n(c.qty)} SP
+                        </li>
+                      ))}
+                    </ul>
+                    <ul className="space-y-0.5">
+                      {sellImp.unmatchedProducts.map((p) => (
+                        <li key={p.customer + p.code}>
+                          {p.customer} · <span className="font-mono">{p.code}</span>: {n(p.qty)} SP
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </details>
+              )}
               <span className="flex-1" />
               <Button
                 variant="secondary"
-                className="py-1! text-xs"
+                className="py-0.5! text-xs"
                 disabled={saveAllSellIn.isPending}
                 onClick={() => {
                   if (confirm(`Lưu sell-in từ file cho TẤT CẢ các ngày trong tháng (ghi đè số sell-in đã nhập nếu khác)?`)) saveAllSellIn.mutate();
@@ -388,78 +427,32 @@ export function DailyPage() {
                 <X size={14} />
               </button>
             </div>
-            {(sellImp.unmatchedCustomers.length > 0 || sellImp.unmatchedProducts.length > 0) && (
-              <details className="mt-1">
-                <summary className="cursor-pointer text-amber-800">
-                  Không khớp kế hoạch: {sellImp.unmatchedCustomers.length} khách, {sellImp.unmatchedProducts.length} mã (bấm để xem)
-                </summary>
-                <div className="mt-1 grid gap-3 md:grid-cols-2">
-                  <ul className="space-y-0.5">
-                    {sellImp.unmatchedCustomers.map((c) => (
-                      <li key={c.name}>
-                        Khách <b>{c.name}</b>: {n(c.qty)} SP
-                      </li>
-                    ))}
-                  </ul>
-                  <ul className="max-h-40 space-y-0.5 overflow-auto">
-                    {sellImp.unmatchedProducts.map((p) => (
-                      <li key={p.customer + p.code}>
-                        {p.customer} · <span className="font-mono">{p.code}</span>: {n(p.qty)} SP
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </details>
-            )}
           </div>
         )}
 
         {stockImp && (
-          <div className="mt-2 rounded-md border border-sky-200 bg-sky-50/60 px-3 py-2 text-xs text-slate-700">
+          <div className="rounded-md border border-sky-200 bg-sky-50/60 px-3 py-1.5 text-xs text-slate-700">
             <div className="flex flex-wrap items-center gap-2">
-              <b>Tồn kho:</b> {stockImp.fileName} · điền {stockImp.rows.length} mã cho ngày {dm(stockImp.date)} · {stockImp.missing} mã trong kế hoạch không có
-              trong file · {stockImp.unmatched} dòng của file không thuộc kế hoạch
+              <b>Tồn kho:</b> {stockImp.fileName} · điền {stockImp.rows.length} mã cho {dm(stockImp.date)} · {stockImp.missing} mã không có trong file
+              {(stockImp.shared.length > 0 || stockImp.warnings.length > 0) && (
+                <details className="inline">
+                  <summary className="cursor-pointer text-amber-800">· {stockImp.shared.length + stockImp.warnings.length} lưu ý</summary>
+                  <div className="mt-1 max-h-32 overflow-auto">
+                    {stockImp.shared.length > 0 && <>Mã bán cho nhiều khách (tồn gán cho khách có FC lớn nhất): </>}
+                    {[...stockImp.shared, ...stockImp.warnings].join(' · ')}
+                  </div>
+                </details>
+              )}
               <span className="flex-1" />
               <button className="text-slate-400 hover:text-slate-600" onClick={() => setStockImp(null)} title="Đóng">
                 <X size={14} />
               </button>
             </div>
-            {(stockImp.shared.length > 0 || stockImp.warnings.length > 0) && (
-              <details className="mt-1">
-                <summary className="cursor-pointer text-amber-800">
-                  {stockImp.shared.length} mã bán cho nhiều khách (tồn gán cho khách có FC lớn nhất){stockImp.warnings.length ? `, ${stockImp.warnings.length} lưu ý` : ''}
-                </summary>
-                <div className="mt-1">{[...stockImp.shared, ...stockImp.warnings].join(' · ')}</div>
-              </details>
-            )}
           </div>
         )}
+      </div>
 
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <SummaryBox
-            label={`Hôm nay (${dm(date)})`}
-            value={tot.dayPct}
-            level={ratioLevel(tot.dayPct, data!.settings)}
-            text={`Bán ${n(tot.daySellIn)} / chỉ tiêu ngày ${n(tot.dayTarget)}`}
-          />
-          <SummaryBox
-            label="Tiến độ lũy kế"
-            value={tot.cumPct}
-            level={ratioLevel(tot.cumPct, data!.settings)}
-            text={`Đã bán ${n(tot.sellIn)} / cần ${n(tot.cumTarget)} đến hôm nay`}
-          />
-          <SummaryBox label="Để kịp FC tháng" value={null} level="gray" big={`~${n(tot.requiredDaily)}/ngày`} text={`Còn thiếu ${n(Math.max(0, tot.fcInternal - tot.sellIn))} so với FC ${n(tot.fcInternal)}`} />
-        </div>
-        <div className="mt-3">
-          <Filters f={f} setF={setF} customers={customers} count={filtered.length} />
-        </div>
-        <ErrorBox error={save.error} />
-        <p className="mt-2 text-xs text-slate-400">
-          Sell-in là số <b>trong ngày</b> · Tổng tồn = Tồn MB + Tồn MN · Enter / ↑↓ để di chuyển · dán (Ctrl+V) được cả cột từ Excel · để trống ô rồi Lưu để xóa số.
-        </p>
-      </Card>
-
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="min-h-[420px] flex-1 overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm" style={{ maxHeight: 'calc(100vh - 120px)' }}>
         <table className="tbl">
           <thead>
             <tr>
@@ -533,14 +526,17 @@ export function DailyPage() {
   );
 }
 
-function SummaryBox({ label, value, level, text, big }: { label: string; value: number | null; level: 'red' | 'yellow' | 'green' | 'gray'; text: string; big?: string }) {
-  const cls = { green: 'border-emerald-200 bg-emerald-50', yellow: 'border-amber-200 bg-amber-50', red: 'border-rose-200 bg-rose-50', gray: 'border-slate-200 bg-slate-50' }[level];
-  const txt = { green: 'text-emerald-700', yellow: 'text-amber-700', red: 'text-rose-700', gray: 'text-slate-700' }[level];
+function Chip({ label, value, level, title }: { label: string; value: number | null; level: 'red' | 'yellow' | 'green' | 'gray'; title?: string }) {
+  const cls = {
+    green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    yellow: 'bg-amber-50 text-amber-800 ring-amber-200',
+    red: 'bg-rose-50 text-rose-700 ring-rose-200',
+    gray: 'bg-slate-50 text-slate-500 ring-slate-200',
+  }[level];
   return (
-    <div className={cn('rounded-lg border px-3 py-2', cls)}>
-      <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className={cn('text-xl font-semibold tabular-nums', txt)}>{big ?? (value == null ? '–' : `${Math.round(value * 100)}%`)}</div>
-      <div className="text-xs text-slate-500">{text}</div>
-    </div>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs ring-1 ring-inset', cls)} title={title}>
+      {label}
+      <b className="text-sm tabular-nums">{value == null ? '–' : `${Math.round(value * 100)}%`}</b>
+    </span>
   );
 }

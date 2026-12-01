@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import type { Level } from '../../../shared/types';
 import { LEVEL_LABEL } from '../../../shared/calc';
 import { cn } from '../lib/format';
@@ -43,10 +43,10 @@ export function Card({ title, subtitle, actions, children, className, bodyClassN
 
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
-        {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0">
+        <h1 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h1>
+        {description && <p className="hidden text-xs text-slate-500 lg:block">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -182,5 +182,60 @@ export function RatioPill({ value, level, sub, title }: { value: number | null; 
       </span>
       {sub && <div className="mt-0.5 text-[11px] text-slate-400">{sub}</div>}
     </div>
+  );
+}
+
+/**
+ * Ô chọn ngày gõ tay được: giữ giá trị tạm trong lúc gõ (trình duyệt trả "" khi ngày chưa đủ),
+ * chỉ áp dụng khi ngày hợp lệ (sau 0,6 giây ngừng gõ, khi Enter hoặc khi rời ô).
+ */
+export function DateInput({
+  value,
+  onCommit,
+  min,
+  max,
+  className,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  min?: string;
+  max?: string;
+  className?: string;
+}) {
+  const [v, setV] = useState(value);
+  const last = useRef(value);
+  useEffect(() => {
+    setV(value);
+    last.current = value;
+  }, [value]);
+  const valid = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x) && (!min || x >= min) && (!max || x <= max);
+  const commit = (x: string) => {
+    if (valid(x) && x !== last.current) {
+      last.current = x;
+      onCommit(x);
+    }
+  };
+  useEffect(() => {
+    if (!valid(v) || v === last.current) return;
+    const t = setTimeout(() => commit(v), 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v]);
+  return (
+    <input
+      type="date"
+      value={v}
+      min={min}
+      max={max}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => (valid(v) ? commit(v) : setV(last.current))}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit(v);
+      }}
+      className={cn(
+        'rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
+        className,
+      )}
+    />
   );
 }
