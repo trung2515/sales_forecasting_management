@@ -173,6 +173,11 @@ function BoardRow({ c, track, showFcKH, onOpen }: { c: ComputedRow; track?: Deli
           <ProgressBar value={m.pct} marker={m.timePct} className="w-12" />
           <span className="w-10 text-xs font-medium tabular-nums">{pct(m.pct)}</span>
         </div>
+        {m.cumPct != null && (
+          <div className={`text-[11px] ${m.cumLevel === 'red' ? 'text-rose-600' : m.cumLevel === 'yellow' ? 'text-amber-600' : 'text-emerald-600'}`}>
+            tiến độ lũy kế {Math.round(m.cumPct * 100)}%
+          </div>
+        )}
       </td>
       <td className="num">
         <span className="font-medium">{pct(m.projectedPct)}</span>

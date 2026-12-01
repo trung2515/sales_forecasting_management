@@ -92,11 +92,13 @@ export function SettingsPage() {
         <p className="mt-2 text-xs text-slate-500">% thời gian và tốc độ bán/ngày được tính theo ngày làm việc.</p>
       </Card>
 
-      <Card title="Ngưỡng cảnh báo">
+      <Card title="Ngưỡng đánh giá & cảnh báo">
         <div className="grid gap-5 md:grid-cols-3">
           {pctField('Đỏ khi dự báo cuối tháng dưới', 'kpiRedBelow', 'so với FC nội bộ')}
           {pctField('Vàng khi dự báo cuối tháng dưới', 'kpiYellowBelow', 'so với FC nội bộ')}
-          {pctField('Đỏ khi chỉ số tiến độ dưới', 'paceRedBelow', '% đạt ÷ % thời gian')}
+          {pctField('Ngày / lũy kế: Đạt (xanh) khi ≥', 'dayGoodAt', 'so với chỉ tiêu ngày = FC ÷ số ngày làm việc')}
+          {pctField('Ngày / lũy kế: Không đạt (đỏ) khi <', 'dayWarnAt', 'ở giữa 2 ngưỡng là vàng; lũy kế dưới ngưỡng này sẽ cảnh báo')}
+          {pctField('Cảnh báo chậm tiến độ mức đỏ khi lũy kế <', 'paceRedBelow', 'so với chỉ tiêu lũy kế đến hôm nay')}
           <label className="block text-sm">
             <span className="text-slate-600">Bắt đầu cảnh báo KPI sau</span>
             <div className="mt-1 flex items-center gap-1">

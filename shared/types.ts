@@ -7,8 +7,12 @@ export interface Settings {
   kpiRedBelow: number;
   /** Dự báo cuối tháng dưới ngưỡng này => vàng */
   kpiYellowBelow: number;
-  /** Chỉ số tiến độ (% đạt / % thời gian) dưới ngưỡng này => đỏ */
+  /** Tiến độ lũy kế dưới ngưỡng này => cảnh báo đỏ (dưới dayWarnAt => cảnh báo vàng) */
   paceRedBelow: number;
+  /** Đánh giá ngày / lũy kế: đạt (xanh) khi ≥ ngưỡng này so với chỉ tiêu */
+  dayGoodAt: number;
+  /** Đánh giá ngày / lũy kế: dưới ngưỡng này là không đạt (đỏ); ở giữa là vàng */
+  dayWarnAt: number;
   /** Số ngày làm việc tối thiểu đã qua trước khi cảnh báo KPI */
   minDaysForKpiAlert: number;
   /** Lệch kho (thực tế vs sổ sách) vượt % này => cảnh báo */
@@ -22,7 +26,9 @@ export const DEFAULT_SETTINGS: Settings = {
   holidays: [],
   kpiRedBelow: 0.8,
   kpiYellowBelow: 0.95,
-  paceRedBelow: 0.75,
+  paceRedBelow: 0.5,
+  dayGoodAt: 1,
+  dayWarnAt: 0.8,
   minDaysForKpiAlert: 3,
   stockDiffPct: 0.05,
   stockDiffMinQty: 10,
@@ -77,6 +83,7 @@ export type Level = 'red' | 'yellow' | 'green' | 'gray';
 
 export type AlertType =
   | 'kpi'
+  | 'pace'
   | 'supply_short'
   | 'stockout'
   | 'factory_late'
@@ -112,6 +119,18 @@ export interface RowMetrics {
   daysOfCover: number | null;
   remainingFcNeed: number;
   supplyGap: number;
+  /** Sell-in của ngày "tính đến" (null = chưa nhập) */
+  daySellIn: number | null;
+  /** Chỉ tiêu ngày cố định = FC nội bộ ÷ tổng ngày làm việc */
+  dayTarget: number;
+  dayPct: number | null;
+  dayLevel: Level;
+  /** Chỉ tiêu lũy kế đến ngày "tính đến" */
+  cumTarget: number;
+  cumPct: number | null;
+  cumLevel: Level;
+  /** Cần bán bình quân mỗi ngày làm việc còn lại để kịp FC */
+  requiredDaily: number | null;
   level: Level;
   alerts: Alert[];
 }

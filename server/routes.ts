@@ -322,6 +322,8 @@ api.put(
         kpiRedBelow: z.number().min(0).max(2),
         kpiYellowBelow: z.number().min(0).max(2),
         paceRedBelow: z.number().min(0).max(2),
+        dayGoodAt: z.number().min(0).max(5).default(1),
+        dayWarnAt: z.number().min(0).max(5).default(0.8),
         minDaysForKpiAlert: z.number().int().min(0).max(31),
         stockDiffPct: z.number().min(0).max(1),
         stockDiffMinQty: z.number().int().min(0),

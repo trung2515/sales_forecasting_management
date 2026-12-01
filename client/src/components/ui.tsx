@@ -166,3 +166,21 @@ export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null;
   return <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error instanceof Error ? error.message : String(error)}</div>;
 }
+
+/** % so với chỉ tiêu, tô màu theo mức (dùng cho đánh giá ngày / lũy kế) */
+export function RatioPill({ value, level, sub, title }: { value: number | null; level: Level; sub?: ReactNode; title?: string }) {
+  const cls: Record<Level, string> = {
+    green: 'bg-emerald-100 text-emerald-800',
+    yellow: 'bg-amber-100 text-amber-900',
+    red: 'bg-rose-100 text-rose-700',
+    gray: 'bg-slate-100 text-slate-400',
+  };
+  return (
+    <div className="text-right" title={title}>
+      <span className={cn('inline-block min-w-14 rounded-md px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums', cls[level])}>
+        {value == null ? '–' : `${Math.round(value * 100)}%`}
+      </span>
+      {sub && <div className="mt-0.5 text-[11px] text-slate-400">{sub}</div>}
+    </div>
+  );
+}

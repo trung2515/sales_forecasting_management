@@ -129,12 +129,32 @@ export function computeRow(
   const remainingFcNeed = Math.max(0, fc - sellInMTD);
   const supplyGap = available - remainingFcNeed; // < 0 => không đủ hàng để đạt FC
 
+  // ---------- Đánh giá theo ngày & lũy kế (chỉ tiêu cố định = FC ÷ tổng ngày làm việc) ----------
+  const dayTarget = fc / totalWD;
+  const isWorkDay = wd.includes(asOf);
+  const todayEntry = mine.find((e) => e.date === asOf);
+  const daySellIn = todayEntry?.sellIn ?? null;
+  const dayPct = fc > 0 && isWorkDay && daySellIn != null ? daySellIn / dayTarget : null;
+  const cumTarget = dayTarget * elapsedWD;
+  const cumPct = fc > 0 && cumTarget > 0 ? sellInMTD / cumTarget : null;
+  const requiredDaily = fc > 0 && remainingWD > 0 ? remainingFcNeed / remainingWD : null;
+  const dayLevel = ratioLevel(dayPct, s);
+  const cumLevel = ratioLevel(cumPct, s);
+
   // ---------- Cảnh báo ----------
   const alerts: Alert[] = [];
   const enoughData = elapsedWD >= s.minDaysForKpiAlert;
 
+  if (fc > 0 && enoughData && cumPct != null && cumPct < s.dayWarnAt) {
+    alerts.push({
+      type: 'pace',
+      level: cumPct < s.paceRedBelow ? 'red' : 'yellow',
+      message: `Chậm tiến độ: lũy kế đạt ${(cumPct * 100).toFixed(0)}% chỉ tiêu đến hôm nay (đã bán ${fmt(sellInMTD)} / cần ${fmt(cumTarget)})${requiredDaily != null ? `, cần bán ~${fmt(requiredDaily)}/ngày để kịp FC` : ''}`,
+    });
+  }
+
   if (fc > 0 && enoughData && projectedPct != null) {
-    if (projectedPct < s.kpiRedBelow || (pace != null && pace < s.paceRedBelow)) {
+    if (projectedPct < s.kpiRedBelow) {
       alerts.push({
         type: 'kpi',
         level: 'red',
@@ -221,12 +241,32 @@ export function computeRow(
     daysOfCover,
     remainingFcNeed,
     supplyGap,
+    daySellIn,
+    dayTarget,
+    dayPct,
+    dayLevel,
+    cumTarget,
+    cumPct,
+    cumLevel,
+    requiredDaily,
     level,
     alerts,
   };
 }
 
+/** Màu theo tỷ lệ so với chỉ tiêu: ≥ dayGoodAt xanh, ≥ dayWarnAt vàng, còn lại đỏ */
+export function ratioLevel(ratio: number | null, s: Settings): Level {
+  if (ratio == null || !Number.isFinite(ratio)) return 'gray';
+  return ratio >= s.dayGoodAt ? 'green' : ratio >= s.dayWarnAt ? 'yellow' : 'red';
+}
+
 export interface Totals {
+  daySellIn: number;
+  dayTarget: number;
+  dayPct: number | null;
+  cumTarget: number;
+  cumPct: number | null;
+  requiredDaily: number;
   fcInternal: number;
   fcCustomer: number;
   fcInternalValue: number;
@@ -248,6 +288,7 @@ export function sumTotals(items: { row: PlanRowDTO; m: RowMetrics }[]): Totals {
   const t = {
     fcInternal: 0, fcCustomer: 0, fcInternalValue: 0, sellIn: 0, sellInValue: 0,
     projected: 0, projectedValue: 0, delivered: 0, red: 0, yellow: 0, rows: items.length,
+    daySellIn: 0, dayTarget: 0, cumTarget: 0, requiredDaily: 0, dayEntered: false,
   };
   for (const { row, m } of items) {
     t.fcInternal += row.fcInternal;
@@ -258,12 +299,20 @@ export function sumTotals(items: { row: PlanRowDTO; m: RowMetrics }[]): Totals {
     t.projected += m.projected;
     t.projectedValue += m.projected * row.price;
     t.delivered += m.deliveredMTD;
+    t.daySellIn += m.daySellIn ?? 0;
+    if (m.daySellIn != null) t.dayEntered = true;
+    t.dayTarget += m.dayTarget;
+    t.cumTarget += m.cumTarget;
+    t.requiredDaily += m.requiredDaily ?? 0;
     if (m.level === 'red') t.red++;
     if (m.level === 'yellow') t.yellow++;
   }
   const r = (a: number, b: number) => (b > 0 ? a / b : null);
+  const { dayEntered, ...rest } = t;
   return {
-    ...t,
+    ...rest,
+    dayPct: dayEntered ? r(t.daySellIn, t.dayTarget) : null,
+    cumPct: r(t.sellIn, t.cumTarget),
     pct: r(t.sellIn, t.fcInternal),
     pctValue: r(t.sellInValue, t.fcInternalValue),
     projectedPct: r(t.projected, t.fcInternal),
@@ -305,7 +354,8 @@ export const LEVEL_LABEL: Record<Level, string> = {
 };
 
 export const ALERT_LABEL: Record<string, string> = {
-  kpi: 'KPI',
+  kpi: 'KPI tháng',
+  pace: 'Chậm tiến độ lũy kế',
   supply_short: 'Thiếu hàng so với FC',
   stockout: 'Sắp hết hàng',
   factory_late: 'Nhà máy trễ',
@@ -430,6 +480,9 @@ export interface DayCell {
   planned: number;
   future: boolean;
   working: boolean;
+  /** % sell-in so với chỉ tiêu ngày (chỉ ngày làm việc đã nhập số) */
+  dayPct: number | null;
+  dayLevel: Level;
 }
 
 export function daySeries(row: PlanRowDTO, entries: EntryDTO[], asOfRaw: string, s: Settings): DayCell[] {
@@ -440,6 +493,7 @@ export function daySeries(row: PlanRowDTO, entries: EntryDTO[], asOfRaw: string,
   const plannedBy = new Map<string, number>();
   for (const b of row.batches) if (b.date) plannedBy.set(b.date, (plannedBy.get(b.date) ?? 0) + b.qty);
 
+  const dayTarget = row.fcInternal / Math.max(wd.size, 1);
   // Tồn chạy: bắt đầu từ tồn đầu kỳ (nếu có); gặp ngày kiểm kho thì lấy số kiểm
   let stock: number | null = row.openingStock;
   return monthDays(row.monthId).map((d) => {
@@ -454,7 +508,10 @@ export function daySeries(row: PlanRowDTO, entries: EntryDTO[], asOfRaw: string,
         stock += (e?.delivered ?? 0) - (e?.sellIn ?? 0);
       }
     }
+    const dayPct = !future && wd.has(d) && e?.sellIn != null && dayTarget > 0 ? e.sellIn / dayTarget : null;
     return {
+      dayPct,
+      dayLevel: ratioLevel(dayPct, s),
       date: d,
       sellIn: e?.sellIn ?? null,
       delivered: e?.delivered ?? null,

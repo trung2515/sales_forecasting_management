@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type Keyboar
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, FileSpreadsheet, Save, X } from 'lucide-react';
-import { clampAsOf, computeRow, monthDays } from '../../../shared/calc';
+import { clampAsOf, computeRow, monthDays, ratioLevel, sumTotals } from '../../../shared/calc';
 import type { EntryDTO, MonthBoardDTO } from '../../../shared/types';
 import { Filters, useFilters } from '../components/Filters';
-import { Button, Card, CustomerTag, Empty, ErrorBox, Input, LevelBadge, PageHeader, ProductCell } from '../components/ui';
+import { Button, Card, CustomerTag, Empty, ErrorBox, Input, LevelBadge, PageHeader, ProductCell, RatioPill } from '../components/ui';
 import { api, type SellInImport, type StockImport } from '../lib/api';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
 import { cn, dm, dmy, n, parseNum, pct } from '../lib/format';
@@ -88,6 +88,7 @@ export function DailyPage() {
   }, [data, drafts, date, entryMap]);
 
   const { f, setF, customers, filtered } = useFilters(computed);
+  const tot = useMemo(() => sumTotals(filtered), [filtered]);
   const dirtyCount = Object.keys(drafts).length;
 
   const save = useMutation({
@@ -434,6 +435,21 @@ export function DailyPage() {
           </div>
         )}
 
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <SummaryBox
+            label={`Hôm nay (${dm(date)})`}
+            value={tot.dayPct}
+            level={ratioLevel(tot.dayPct, data!.settings)}
+            text={`Bán ${n(tot.daySellIn)} / chỉ tiêu ngày ${n(tot.dayTarget)}`}
+          />
+          <SummaryBox
+            label="Tiến độ lũy kế"
+            value={tot.cumPct}
+            level={ratioLevel(tot.cumPct, data!.settings)}
+            text={`Đã bán ${n(tot.sellIn)} / cần ${n(tot.cumTarget)} đến hôm nay`}
+          />
+          <SummaryBox label="Để kịp FC tháng" value={null} level="gray" big={`~${n(tot.requiredDaily)}/ngày`} text={`Còn thiếu ${n(Math.max(0, tot.fcInternal - tot.sellIn))} so với FC ${n(tot.fcInternal)}`} />
+        </div>
         <div className="mt-3">
           <Filters f={f} setF={setF} customers={customers} count={filtered.length} />
         </div>
@@ -456,8 +472,13 @@ export function DailyPage() {
               <th className="num min-w-24 bg-brand-200! text-brand-900!">Tổng tồn</th>
               <th className="num min-w-28 bg-amber-100! pr-4! text-amber-800!">Trả hàng TT</th>
               <th className="min-w-56 bg-amber-100! pl-4! text-amber-800!">Ghi chú</th>
-              <th className="num">Lũy kế sell-in</th>
-              <th className="num">% đạt</th>
+              <th className="num" title="Sell-in trong ngày so với chỉ tiêu ngày = FC nội bộ ÷ số ngày làm việc">
+                Hôm nay
+              </th>
+              <th className="num" title="Sell-in lũy kế so với chỉ tiêu lũy kế đến ngày đang nhập">
+                Tiến độ lũy kế
+              </th>
+              <th className="num">% FC tháng</th>
               <th className="num">Tồn sổ sách</th>
               <th>Trạng thái</th>
             </tr>
@@ -481,7 +502,22 @@ export function DailyPage() {
                   <td className="num bg-brand-50 font-semibold text-brand-900">{total == null ? '' : n(total)}</td>
                   {inputCell(row.id, 'delivered', r, 3)}
                   {inputCell(row.id, 'note', r, 4)}
-                  <td className="num">{n(m.sellInMTD)}</td>
+                  <td className="num">
+                    <RatioPill
+                      value={m.dayPct}
+                      level={m.dayLevel}
+                      sub={m.dayTarget ? `chỉ tiêu ${n(m.dayTarget)}` : undefined}
+                      title={m.dayPct == null ? 'Chưa nhập sell-in hoặc ngày nghỉ' : `Bán ${n(m.daySellIn)} / chỉ tiêu ngày ${n(m.dayTarget)}`}
+                    />
+                  </td>
+                  <td className="num">
+                    <RatioPill
+                      value={m.cumPct}
+                      level={m.cumLevel}
+                      sub={`${n(m.sellInMTD)} / ${n(m.cumTarget)}`}
+                      title={m.requiredDaily != null ? `Cần bán ~${n(m.requiredDaily)}/ngày để kịp FC tháng` : undefined}
+                    />
+                  </td>
                   <td className="num">{pct(m.pct)}</td>
                   <td className="num text-slate-500">{n(m.bookStock)}</td>
                   <td>
@@ -493,6 +529,18 @@ export function DailyPage() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+function SummaryBox({ label, value, level, text, big }: { label: string; value: number | null; level: 'red' | 'yellow' | 'green' | 'gray'; text: string; big?: string }) {
+  const cls = { green: 'border-emerald-200 bg-emerald-50', yellow: 'border-amber-200 bg-amber-50', red: 'border-rose-200 bg-rose-50', gray: 'border-slate-200 bg-slate-50' }[level];
+  const txt = { green: 'text-emerald-700', yellow: 'text-amber-700', red: 'text-rose-700', gray: 'text-slate-700' }[level];
+  return (
+    <div className={cn('rounded-lg border px-3 py-2', cls)}>
+      <div className="text-xs font-medium text-slate-500">{label}</div>
+      <div className={cn('text-xl font-semibold tabular-nums', txt)}>{big ?? (value == null ? '–' : `${Math.round(value * 100)}%`)}</div>
+      <div className="text-xs text-slate-500">{text}</div>
     </div>
   );
 }

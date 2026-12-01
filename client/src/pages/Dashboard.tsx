@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Boxes, CalendarClock, Target, TrendingUp } from 'lucide-react';
-import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ALERT_LABEL, cumulativeSeries, monthLabel, sumTotals, workingDays } from '../../../shared/calc';
+import { AlertTriangle, ArrowRight, Boxes, CalendarCheck, CalendarClock, Gauge, Target, TrendingUp } from 'lucide-react';
+import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ALERT_LABEL, cumulativeSeries, monthLabel, ratioLevel, sumTotals, workingDays } from '../../../shared/calc';
 import type { Alert, Level } from '../../../shared/types';
 import { Card, CustomerTag, Empty, ErrorBox, LevelBadge, PageHeader, ProductCell, ProgressBar, Stat } from '../components/ui';
 import { RowDetail } from '../components/RowDetail';
@@ -69,6 +69,7 @@ export function DashboardPage() {
   const lv = levelFor(totals.projectedPct, s.kpiRedBelow, s.kpiYellowBelow);
   const lvV = levelFor(totals.projectedPctValue, s.kpiRedBelow, s.kpiYellowBelow);
   const detailRow = computed.find((c) => c.row.id === detail);
+  const wdSet = new Set(workingDays(monthId, s));
   const redCount = computed.filter((c) => c.m.level === 'red').length;
   const yellowCount = computed.filter((c) => c.m.level === 'yellow').length;
 
@@ -83,7 +84,21 @@ export function DashboardPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Stat
+          label={`Hôm nay (${dmy(asOf).slice(0, 5)}) so với chỉ tiêu ngày`}
+          value={totals.dayPct == null ? '–' : pct(totals.dayPct, 0)}
+          sub={totals.dayPct == null ? 'Chưa nhập sell-in hoặc ngày nghỉ' : `Bán ${n(totals.daySellIn)} / chỉ tiêu ${n(totals.dayTarget)}`}
+          level={ratioLevel(totals.dayPct, s)}
+          icon={<CalendarCheck size={16} />}
+        />
+        <Stat
+          label="Tiến độ lũy kế đến hôm nay"
+          value={pct(totals.cumPct, 0)}
+          sub={`${n(totals.sellIn)} / cần ${n(totals.cumTarget)} · cần ~${n(totals.requiredDaily)}/ngày để kịp FC`}
+          level={ratioLevel(totals.cumPct, s)}
+          icon={<Gauge size={16} />}
+        />
         <Stat label="% đạt KPI (số lượng)" value={pct(totals.pct, 1)} sub={`${n(totals.sellIn)} / ${n(totals.fcInternal)} FC nội bộ`} icon={<Target size={16} />} />
         <Stat label="Dự báo cuối tháng (SL)" value={pct(totals.projectedPct, 1)} sub={`≈ ${n(totals.projected)} sản phẩm`} level={lv} icon={<TrendingUp size={16} />} />
         <Stat label="% đạt KPI (giá trị)" value={pct(totals.pctValue, 1)} sub={`${money(totals.sellInValue)} / ${money(totals.fcInternalValue)}`} icon={<Boxes size={16} />} />
@@ -91,7 +106,7 @@ export function DashboardPage() {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-3">
-        <Card title="Tiến độ sell-in lũy kế" subtitle="So với mục tiêu FC nội bộ chia đều theo ngày làm việc" className="xl:col-span-2">
+        <Card title="Tiến độ sell-in" subtitle="Trên: lũy kế so với mục tiêu · Dưới: bán từng ngày so với chỉ tiêu ngày" className="xl:col-span-2">
           <div className="h-64">
             <ResponsiveContainer>
               <ComposedChart data={series} margin={{ left: 0, right: 8, top: 14 }}>
@@ -118,7 +133,14 @@ export function DashboardPage() {
                 <XAxis dataKey="label" hide />
                 <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickFormatter={compact} width={48} tickLine={false} axisLine={false} />
                 <Tooltip formatter={(v: number) => [n(v), 'Sell-in trong ngày']} labelFormatter={(l) => `Ngày ${l}`} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                <Bar dataKey="daily" fill="#93c5fd" radius={[3, 3, 0, 0]} />
+                <ReferenceLine y={totals.dayTarget} stroke="#64748b" strokeDasharray="4 3" />
+                <Bar dataKey="daily" radius={[3, 3, 0, 0]}>
+                  {series.map((p) => {
+                    const working = wdSet.has(p.date);
+                    const lv = working && p.daily > 0 ? ratioLevel(totals.dayTarget > 0 ? p.daily / totals.dayTarget : null, s) : 'gray';
+                    return <Cell key={p.date} fill={{ green: '#34d399', yellow: '#fbbf24', red: '#fb7185', gray: '#cbd5e1' }[lv]} />;
+                  })}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -126,7 +148,10 @@ export function DashboardPage() {
             <LegendItem color="#2f7de1" label="Thực tế lũy kế" />
             <LegendItem color="#94a3b8" label="Mục tiêu lũy kế" dashed />
             <LegendItem color="#f59e0b" label="Dự báo đến cuối tháng" dashed />
-            <LegendItem color="#93c5fd" label="Sell-in trong ngày (biểu đồ dưới)" />
+            <LegendItem color="#34d399" label="Ngày đạt" />
+            <LegendItem color="#fbbf24" label="Gần đạt" />
+            <LegendItem color="#fb7185" label="Không đạt chỉ tiêu ngày" />
+            <LegendItem color="#64748b" label="Chỉ tiêu ngày" dashed />
           </div>
         </Card>
 

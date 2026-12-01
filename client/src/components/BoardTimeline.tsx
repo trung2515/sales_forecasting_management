@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
-import { daySeries, trackDeliveries, type BatchStatus, type DayCell, type DeliveryTrack } from '../../../shared/calc';
-import type { EntryDTO, MonthBoardDTO } from '../../../shared/types';
+import { daySeries, ratioLevel, trackDeliveries, type BatchStatus, type DayCell, type DeliveryTrack } from '../../../shared/calc';
+import type { EntryDTO, Level, MonthBoardDTO } from '../../../shared/types';
 import type { ComputedRow } from '../lib/app-state';
 import { cn, n } from '../lib/format';
 import { Segmented } from './ui';
@@ -16,6 +16,13 @@ const MODES: { key: Mode; label: string }[] = [
 ];
 const METRIC_LABEL: Record<Metric, string> = { sellIn: 'Bán', stock: 'Tồn', delivered: 'Trả' };
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+const DAY_CLS: Record<Level, string> = {
+  green: 'bg-emerald-100 text-emerald-800',
+  yellow: 'bg-amber-100 text-amber-900',
+  red: 'bg-rose-100 text-rose-700',
+  gray: '',
+};
 
 const DELIVERY_CLS: Partial<Record<BatchStatus, string>> = {
   early: 'bg-sky-100 text-sky-800',
@@ -51,6 +58,8 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
     return { sellIn: sum('sellIn'), delivered: sum('delivered'), planned: sum('planned'), stock };
   }, [data, dates]);
 
+  const totalDayTarget = data.reduce((t, r) => t + r.item.m.dayTarget, 0);
+
   if (!data.length) return <div className="p-6 text-sm text-slate-500">Không có dòng nào.</div>;
 
   const dayHead = (d: DayCell) => (
@@ -69,7 +78,15 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
 
   const renderCell = (r: RowData, d: DayCell, metric: Metric) => {
     if (metric === 'sellIn') {
-      return <td key={d.date} className={cellBase(d)}>{d.sellIn ? n(d.sellIn) : ''}</td>;
+      return (
+        <td
+          key={d.date}
+          className={cellBase(d)}
+          title={d.dayPct != null ? `Bán ${n(d.sellIn)} = ${Math.round(d.dayPct * 100)}% chỉ tiêu ngày (${n(r.item.m.dayTarget)})` : undefined}
+        >
+          {d.sellIn != null ? <span className={cn('rounded px-1', DAY_CLS[d.dayLevel])}>{n(d.sellIn)}</span> : ''}
+        </td>
+      );
     }
     if (metric === 'stock') {
       const v = d.stock;
@@ -98,7 +115,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
         )}
         title={[
           d.planned ? `Lịch SX: ${n(d.planned)}` : '',
-          d.delivered ? `Trả thực tế: ${n(d.delivered)}${st ? ` (${st === 'early' ? 'sớm' : st === 'late' ? 'trễ' : 'đúng hạn'})` : ''}` : '',
+          d.delivered ? `Trả thực tế: ${n(d.delivered)} (${st ? (st === 'early' ? 'trả sớm' : st === 'late' ? 'trả trễ' : 'đúng hạn') : 'ngoài lịch SX'})` : '',
           overdue ? 'Đợt này quá hạn, chưa trả đủ' : '',
         ]
           .filter(Boolean)
@@ -106,7 +123,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
       >
         {d.planned > 0 && <div className="text-[9px] leading-none text-violet-600">KH {n(d.planned)}</div>}
         {d.delivered ? (
-          <span className={cn('rounded px-1', st && DELIVERY_CLS[st])}>{n(d.delivered)}</span>
+          <span className={cn('rounded px-1', st ? DELIVERY_CLS[st] : 'bg-violet-100 text-violet-800')}>{n(d.delivered)}</span>
         ) : overdue ? (
           <span className="text-[10px]">chưa trả</span>
         ) : (
@@ -129,10 +146,12 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
       {dates.map((d, i) => {
         const v = metric === 'sellIn' ? totals.sellIn[i] : metric === 'stock' ? totals.stock[i] : totals.delivered[i];
         const planned = metric === 'delivered' ? totals.planned[i] : 0;
+        const anyEntered = metric === 'sellIn' && data.some((r) => r.days[i].dayPct != null);
+        const dayRatio = anyEntered && totalDayTarget > 0 ? totals.sellIn[i] / totalDayTarget : null;
         return (
-          <td key={d.date} className={cellBase(d)} title={planned ? `Lịch SX: ${n(planned)}` : undefined}>
+          <td key={d.date} className={cellBase(d)} title={planned ? `Lịch SX: ${n(planned)}` : dayRatio != null ? `${Math.round(dayRatio * 100)}% chỉ tiêu ngày (${n(totalDayTarget)})` : undefined}>
             {planned > 0 && <div className="text-[9px] font-normal leading-none text-violet-600">KH {n(planned)}</div>}
-            {v ? n(v) : ''}
+            {v ? <span className={cn('rounded px-1', metric === 'sellIn' && DAY_CLS[ratioLevel(dayRatio, board.settings)])}>{n(v)}</span> : ''}
           </td>
         );
       })}
@@ -154,10 +173,17 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
           <span className="inline-flex items-center gap-1">
             <span className="inline-block h-3 w-5 outline outline-1 outline-dashed outline-violet-400" /> Ngày có lịch SX (KH)
           </span>
+          <span className="text-slate-500">Bán so với chỉ tiêu ngày:</span>
+          <span className="rounded bg-emerald-100 px-1 text-emerald-800">Đạt</span>
+          <span className="rounded bg-amber-100 px-1 text-amber-900">Gần đạt</span>
+          <span className="rounded bg-rose-100 px-1 text-rose-700">Không đạt</span>
+          <span className="mx-1 h-4 w-px bg-slate-300" />
+          <span className="text-slate-500">Trả hàng:</span>
           <span className="rounded bg-sky-100 px-1 text-sky-800">Trả sớm</span>
           <span className="rounded bg-emerald-100 px-1 text-emerald-800">Đúng hạn</span>
           <span className="rounded bg-amber-100 px-1 text-amber-900">Trả trễ</span>
           <span className="rounded bg-rose-100 px-1 text-rose-700">Quá hạn chưa trả</span>
+          <span className="rounded bg-violet-100 px-1 text-violet-800">Ngoài lịch SX</span>
           <span>
             <b>Tồn đậm ●</b> = kiểm thực tế, chữ thường = sổ sách
           </span>
