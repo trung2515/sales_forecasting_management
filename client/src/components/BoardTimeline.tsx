@@ -59,6 +59,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
   }, [data, dates]);
 
   const totalDayTarget = data.reduce((t, r) => t + r.item.m.dayTarget, 0);
+  const totalFc = data.reduce((t, r) => t + r.item.row.fcInternal, 0);
 
   if (!data.length) return <div className="p-6 text-sm text-slate-500">Không có dòng nào.</div>;
 
@@ -141,8 +142,9 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
 
   const totalRow = (metric: Metric) => (
     <tr key={'t' + metric} className="bg-slate-100 font-semibold">
-      <td className="sticky left-0 z-10 bg-slate-100 text-xs">TỔNG</td>
-      <td className="sticky left-[180px] z-10 bg-slate-100 text-xs text-slate-600">{METRIC_LABEL[metric]}</td>
+      <td className="sticky left-0 z-10 w-[180px] min-w-[180px] bg-slate-100 text-xs">TỔNG</td>
+      <td className="num sticky left-[180px] z-10 w-[76px] min-w-[76px] bg-slate-100 px-2! text-xs">{n(totalFc)}</td>
+      <td className="sticky left-[256px] z-10 w-12 min-w-12 border-r border-slate-300 bg-slate-100 text-xs text-slate-600">{METRIC_LABEL[metric]}</td>
       {dates.map((d, i) => {
         const v = metric === 'sellIn' ? totals.sellIn[i] : metric === 'stock' ? totals.stock[i] : totals.delivered[i];
         const planned = metric === 'delivered' ? totals.planned[i] : 0;
@@ -166,7 +168,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
   );
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-3">
         <Segmented value={mode} onChange={setMode} options={MODES.map((m) => ({ value: m.key, label: m.label }))} />
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
@@ -191,12 +193,15 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
         </div>
       </div>
 
-      <div className="min-h-[400px] overflow-auto rounded-lg border border-slate-200" style={{ maxHeight: 'calc(100vh - 200px)' }}>
+      <div className="min-h-[400px] w-full max-w-full overflow-auto rounded-lg border border-slate-200" style={{ maxHeight: 'calc(100vh - 200px)' }}>
         <table className="tbl w-max!">
           <thead>
             <tr>
               <th className="sticky left-0 z-30 w-[180px] min-w-[180px] bg-slate-100">Mã hàng</th>
-              <th className="sticky left-[180px] z-30 w-12 min-w-12 bg-slate-100" />
+              <th className="num sticky left-[180px] z-30 w-[76px] min-w-[76px] bg-slate-100 px-2!" title="FC nội bộ của tháng">
+                FC
+              </th>
+              <th className="sticky left-[256px] z-30 w-12 min-w-12 border-r border-slate-300 bg-slate-100" />
               {dates.map(dayHead)}
               <th className="num min-w-24">Lũy kế / Hiện tại</th>
             </tr>
@@ -218,12 +223,18 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
                           {r.item.row.isKey && <span className="ml-1 text-[10px] text-violet-600">★</span>}
                         </div>
                         <div className="truncate text-[11px] text-slate-500">{r.item.row.productName}</div>
-                        <div className="text-[10px] text-slate-400">
-                          {r.item.row.customer} · FC {n(r.item.row.fcInternal)}
+                        <div className="text-[10px] text-slate-400">{r.item.row.customer}</div>
+                      </td>
+                    )}
+                    {mi === 0 && (
+                      <td rowSpan={metrics.length} className="num sticky left-[180px] z-10 w-[76px] min-w-[76px] bg-white px-2! align-top">
+                        <div className="text-sm font-semibold text-slate-800">{n(r.item.row.fcInternal)}</div>
+                        <div className="text-[10px] text-slate-400" title="Chỉ tiêu ngày = FC ÷ số ngày làm việc">
+                          {n(r.item.m.dayTarget)}/ngày
                         </div>
                       </td>
                     )}
-                    <td className="sticky left-[180px] z-10 bg-white text-[11px] text-slate-500">{METRIC_LABEL[metric]}</td>
+                    <td className="sticky left-[256px] z-10 border-r border-slate-300 bg-white text-[11px] text-slate-500">{METRIC_LABEL[metric]}</td>
                     {r.days.map((d) => renderCell(r, d, metric))}
                     <td className="num text-xs font-medium">{rowTotal(r, metric)}</td>
                   </tr>
