@@ -54,7 +54,7 @@ export function ImportPage() {
 
   const exists = months.some((m) => m.id === monthId);
   const rows = preview ? (onlyIssues ? preview.rows.filter((r) => r.issues.length) : preview.rows) : [];
-  const sum = (k: 'fcInternal' | 'fcCustomer' | 'openingStock') => preview?.rows.reduce((t, r) => t + r[k], 0) ?? 0;
+  const sum = (k: 'fcInternal' | 'fcCustomer' | 'openingStock') => preview?.rows.reduce((t, r) => t + (r[k] ?? 0), 0) ?? 0;
 
   return (
     <div className="space-y-5">
@@ -66,14 +66,14 @@ export function ImportPage() {
             {exists && <span className="mt-1 block text-xs text-amber-700">Tháng này đã có dữ liệu: import lại sẽ cập nhật kế hoạch, giữ nguyên số đã nhập hằng ngày.</span>}
           </label>
           <FilePick
-            label="File 1 – Lịch trả hàng (bắt buộc)"
-            hint="Lịch trả hàng của nhà máy, hàng key, dữ liệu MES"
+            label="File 1 – Lịch trả hàng SX nhà máy (bắt buộc)"
+            hint="Mã hàng, số lượng, ngày dự kiến trả, lịch cập nhật"
             file={delivery}
             onChange={(f) => { setDelivery(f); setPreview(null); }}
           />
           <FilePick
-            label="File 2 – Rà soát cung ứng (bắt buộc)"
-            hint="FC KH, FC nội bộ, tồn kho"
+            label="File 2 – FC tháng (bắt buộc)"
+            hint="Khách hàng, mã hàng, số lượng FC, giá trị"
             file={supply}
             onChange={(f) => { setSupply(f); setPreview(null); }}
           />
@@ -129,7 +129,7 @@ export function ImportPage() {
               <ul className="space-y-0.5 text-xs text-slate-600">
                 <li>FC nội bộ: <b>{n(sum('fcInternal'))}</b> ({money(preview.rows.reduce((t, r) => t + r.fcInternal * r.price, 0))})</li>
                 <li>FC khách hàng: <b>{n(sum('fcCustomer'))}</b></li>
-                <li>Tồn đầu kỳ: <b>{n(sum('openingStock'))}</b></li>
+                <li>Tồn đầu kỳ: <b>{preview.rows.some((r) => r.openingStock != null) ? n(sum('openingStock')) : 'không có trong file'}</b></li>
                 <li>Lịch SX: <b>{n(preview.rows.reduce((t, r) => t + r.batches.reduce((a, b) => a + b.qty, 0), 0))}</b></li>
                 <li>Khách: {[...new Set(preview.rows.map((r) => r.customer))].join(', ')}</li>
               </ul>

@@ -15,7 +15,7 @@ export function mergeSchedule(rows: ImportPreviewRow[], del: DeliveryResult): st
     const sched = del.schedule.get(code);
     if (!sched?.length) continue;
     const target = [...list].sort((a, b) => b.fcInternal - a.fcInternal)[0];
-    target.batches = sched.map((s) => ({ qty: s.qty, date: s.date, note: `Lịch trả hàng dòng ${s.row}` }));
+    target.batches = sched.map((s) => ({ qty: s.qty, date: s.date, note: s.note ?? `Lịch trả hàng dòng ${s.row}` }));
     target.factoryReturnQty = sched.reduce((t, s) => t + s.qty, 0);
     target.factoryReturnDate = sched.map((s) => s.date).filter(Boolean).sort()[0] ?? null;
     target.issues = target.issues.filter((i) => !/ngày SX|lịch SX/i.test(i));

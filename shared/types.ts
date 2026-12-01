@@ -54,7 +54,8 @@ export interface PlanRowDTO {
   channel: string | null;
   customerCode: string | null;
   price: number;
-  openingStock: number;
+  /** null = file kế hoạch không có tồn đầu kỳ, lấy lần kiểm kho đầu tiên làm mốc */
+  openingStock: number | null;
   fcInternal: number;
   fcCustomer: number;
   factoryReturnQty: number | null;
@@ -92,6 +93,8 @@ export interface RowMetrics {
   sellInValueMTD: number;
   fcInternalValue: number;
   bookStock: number;
+  /** Mốc tính tồn: tồn đầu kỳ trong kế hoạch, hoặc lần kiểm kho đầu tiên */
+  stockBase: { source: 'plan' | 'count' | 'none'; date: string | null; qty: number };
   lastCount: { date: string; actual: number; book: number; diff: number } | null;
   currentStock: number;
   plannedProduction: number;
@@ -117,7 +120,8 @@ export interface ImportPreviewRow {
   productCode: string;
   productName: string;
   price: number;
-  openingStock: number;
+  /** null = file kế hoạch không có tồn đầu kỳ, lấy lần kiểm kho đầu tiên làm mốc */
+  openingStock: number | null;
   fcInternal: number;
   fcCustomer: number;
   batches: BatchDTO[];

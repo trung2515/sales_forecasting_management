@@ -44,7 +44,8 @@ model PlanRow {
   product           Product           @relation(fields: [productCode], references: [code])
   customerCode      String?
   price             Float             @default(0)
-  openingStock      Int               @default(0)
+  /// null = file kế hoạch không có tồn đầu kỳ
+  openingStock      Int?
   fcInternal        Int               @default(0)
   fcCustomer        Int               @default(0)
   /// Lịch trả dự kiến của nhà máy (file Lịch trả hàng)

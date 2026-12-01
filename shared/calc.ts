@@ -76,35 +76,38 @@ export function computeRow(
     deliveredMTD += e.delivered ?? 0;
     sellInMTD += e.sellIn ?? 0;
   }
-  const bookStock = row.openingStock + deliveredMTD - sellInMTD;
 
-  // Lần kiểm kho gần nhất: tồn hiện tại = tồn kiểm + nhập sau đó - bán sau đó
-  let lastCount: RowMetrics['lastCount'] = null;
+  // Mốc tính tồn kho: tồn đầu kỳ của kế hoạch; nếu file không có thì lấy lần kiểm kho đầu tiên
   const counted = mine.filter((e) => e.stockActual != null);
-  if (counted.length) {
-    const c = counted[counted.length - 1];
-    let del = 0;
-    let sold = 0;
+  let stockBase: RowMetrics['stockBase'];
+  if (row.openingStock != null) stockBase = { source: 'plan', date: null, qty: row.openingStock };
+  else if (counted.length) stockBase = { source: 'count', date: counted[0].date, qty: counted[0].stockActual! };
+  else stockBase = { source: 'none', date: null, qty: 0 };
+
+  /** Tồn sổ sách cuối ngày d = mốc + nhập - bán sau ngày mốc */
+  const bookAt = (d: string) => {
+    let q = stockBase.qty;
     for (const e of mine) {
-      if (e.date <= c.date) {
-        del += e.delivered ?? 0;
-        sold += e.sellIn ?? 0;
-      }
+      if (e.date > d) break;
+      if (stockBase.date && e.date <= stockBase.date) continue;
+      q += (e.delivered ?? 0) - (e.sellIn ?? 0);
     }
-    const book = row.openingStock + del - sold;
+    return q;
+  };
+  const bookStock = bookAt(asOf);
+
+  // Lần kiểm kho gần nhất (bỏ qua lần dùng làm mốc): so với sổ sách
+  let lastCount: RowMetrics['lastCount'] = null;
+  const c = counted[counted.length - 1];
+  if (c && !(stockBase.source === 'count' && c.date === stockBase.date)) {
+    const book = bookAt(c.date);
     lastCount = { date: c.date, actual: c.stockActual!, book, diff: c.stockActual! - book };
   }
+  // Tồn hiện tại = lần kiểm gần nhất + nhập sau đó - bán sau đó
   let currentStock = bookStock;
-  if (lastCount) {
-    let delAfter = 0;
-    let soldAfter = 0;
-    for (const e of mine) {
-      if (e.date > lastCount.date) {
-        delAfter += e.delivered ?? 0;
-        soldAfter += e.sellIn ?? 0;
-      }
-    }
-    currentStock = lastCount.actual + delAfter - soldAfter;
+  if (c) {
+    currentStock = c.stockActual!;
+    for (const e of mine) if (e.date > c.date) currentStock += (e.delivered ?? 0) - (e.sellIn ?? 0);
   }
 
   const plannedProduction = row.batches.reduce((t, b) => t + (b.qty || 0), 0);
@@ -121,7 +124,8 @@ export function computeRow(
   const available = Math.max(0, currentStock) + remainingSupply;
   const projected = sellInMTD + Math.min(dailyRate * remainingWD, available);
   const projectedPct = fc > 0 ? projected / fc : null;
-  const daysOfCover = dailyRate > 0 ? Math.max(0, currentStock) / dailyRate : null;
+  const stockKnown = stockBase.source !== 'none';
+  const daysOfCover = stockKnown && dailyRate > 0 ? Math.max(0, currentStock) / dailyRate : null;
   const remainingFcNeed = Math.max(0, fc - sellInMTD);
   const supplyGap = available - remainingFcNeed; // < 0 => không đủ hàng để đạt FC
 
@@ -145,7 +149,7 @@ export function computeRow(
     }
   }
 
-  if (fc > 0 && remainingWD > 0 && supplyGap < 0) {
+  if (stockKnown && fc > 0 && remainingWD > 0 && supplyGap < 0) {
     alerts.push({
       type: 'supply_short',
       level: 'red',
@@ -159,7 +163,7 @@ export function computeRow(
       level: daysOfCover < 3 ? 'red' : 'yellow',
       message: `Tồn chỉ đủ bán ~${daysOfCover.toFixed(1)} ngày, còn ${remainingWD} ngày làm việc và không còn lô SX`,
     });
-  } else if (currentStock <= 0 && remainingWD > 0 && fc > sellInMTD) {
+  } else if (stockKnown && currentStock <= 0 && remainingWD > 0 && fc > sellInMTD) {
     alerts.push({ type: 'stockout', level: 'red', message: 'Đã hết hàng' });
   }
 
@@ -201,6 +205,7 @@ export function computeRow(
     sellInValueMTD: sellInMTD * row.price,
     fcInternalValue: fc * row.price,
     bookStock,
+    stockBase,
     lastCount,
     currentStock,
     plannedProduction,

@@ -57,7 +57,10 @@ export function RowDetail({ item, onClose }: { item: ComputedRow; onClose: () =>
 
         <div className="space-y-5 p-5">
           <div className="grid grid-cols-3 gap-3 text-sm">
-            <Info label="Tồn đầu kỳ" value={n(row.openingStock)} />
+            <Info
+              label="Tồn đầu kỳ"
+              value={row.openingStock != null ? n(row.openingStock) : m.stockBase.source === 'count' ? `Mốc kiểm kho ${dm(m.stockBase.date)}: ${n(m.stockBase.qty)}` : 'Chưa có – nhập Tồn kho TT'}
+            />
             <Info label="FC nội bộ" value={`${n(row.fcInternal)} (${money(m.fcInternalValue)})`} />
             <Info label="FC khách hàng" value={n(row.fcCustomer)} />
             <Info label="Sell-in lũy kế" value={`${n(m.sellInMTD)} · ${pct(m.pct)}`} />

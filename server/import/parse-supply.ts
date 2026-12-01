@@ -79,7 +79,12 @@ export function parseSupply(wb: ExcelJS.Workbook, monthId: string, preferSheet?:
   const warnings: string[] = [];
   const sheets = supplySheetCandidates(wb, monthId);
   if (!sheets.length) {
-    throw new Error(`Không tìm thấy cột "FC Tháng ${m}.${yy}" trong file rà soát cung ứng. Kiểm tra lại tháng đã chọn.`);
+    // Mẫu mới (từ 12/2026): bảng đơn giản Khách hàng | Mã hàng | Tên hàng | Số lượng | Giá trị
+    const simple = parseFcSimple(wb);
+    if (simple) return simple;
+    throw new Error(
+      `Không nhận diện được file FC: cần các cột "Khách hàng", "Mã hàng", "Số lượng" (mẫu mới) hoặc cột "FC Tháng ${m}.${yy}" (mẫu rà soát cũ).`,
+    );
   }
   // Ưu tiên sheet người dùng chọn, sau đó sheet đang hiện (không ẩn) đầu tiên
   let sheetName = preferSheet && sheets.includes(preferSheet) ? preferSheet : undefined;
@@ -163,7 +168,7 @@ export function parseSupply(wb: ExcelJS.Workbook, monthId: string, preferSheet?:
     if (existing) {
       existing.fcInternal += fcIn;
       existing.fcCustomer += fcKH;
-      existing.openingStock += opening;
+      existing.openingStock = (existing.openingStock ?? 0) + opening;
       existing.batches.push(...batches);
       existing.issues.push(`Mã bị trùng dòng (dòng ${r}), đã cộng dồn`);
       continue;
@@ -187,4 +192,75 @@ export function parseSupply(wb: ExcelJS.Workbook, monthId: string, preferSheet?:
   }
   if (skipped) warnings.push(`Bỏ qua ${skipped} mã không có FC, tồn và lịch SX trong tháng.`);
   return { sheet: sheetName, sheets, columns, rows: [...map.values()], warnings };
+}
+
+/**
+ * Mẫu FC mới: mỗi dòng là 1 mã của 1 khách, cột Số lượng = FC nội bộ của tháng.
+ * Không có tồn đầu kỳ (openingStock = null) và không có FC khách hàng riêng.
+ */
+export function parseFcSimple(wb: ExcelJS.Workbook): SupplyResult | null {
+  for (const ws of wb.worksheets) {
+    for (let hr = 1; hr <= Math.min(10, ws.rowCount); hr++) {
+      const heads = headerMap(ws, hr);
+      const find = (re: RegExp) => heads.find((h) => re.test(h.label));
+      const cCust = find(/^Khách hàng$/i);
+      const cCode = find(/^Mã hàng$/i);
+      const cQty = find(/^Số lượng$/i);
+      if (!cCust || !cCode || !cQty) continue;
+      const cName = find(/^Tên hàng/i);
+      const cVal = find(/^Giá trị/i);
+      const cOpen = find(/^Tồn/i);
+      const cFcKH = find(/^FC\s*(KH|khách)/i);
+
+      const warnings: string[] = [];
+      const columns: Record<string, string> = {};
+      const note = (k: string, h?: { col: number; label: string }) => {
+        if (h) columns[k] = `${colName(h.col)} – ${h.label}`;
+      };
+      note('Khách hàng', cCust);
+      note('Mã hàng', cCode);
+      note('Tên hàng', cName);
+      note('FC nội bộ (Số lượng)', cQty);
+      note('Giá trị FC (để tính giá)', cVal);
+      note('FC khách hàng', cFcKH);
+      note('Tồn đầu kỳ', cOpen);
+      if (!cOpen) warnings.push('File FC không có cột tồn đầu kỳ: tồn kho sẽ lấy theo lần nhập "Tồn kho TT" đầu tiên của mỗi mã.');
+
+      const map = new Map<string, ImportPreviewRow>();
+      for (let r = hr + 1; r <= ws.rowCount; r++) {
+        const code = normCode(getCell(ws, r, cCode.col));
+        const customer = text(getCell(ws, r, cCust.col));
+        if (!code || !customer || /^t[ổo]ng/i.test(customer)) continue;
+        const qty = int(getCell(ws, r, cQty.col));
+        const value = cVal ? num(getCell(ws, r, cVal.col)) : 0;
+        const key = `${customer}||${code}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.fcInternal += qty;
+          existing.issues.push(`Mã bị trùng dòng (dòng ${r}), đã cộng dồn`);
+          continue;
+        }
+        map.set(key, {
+          customer,
+          customerCode: null,
+          productCode: code,
+          productName: cName ? text(getCell(ws, r, cName.col)) || code : code,
+          price: qty > 0 && value > 0 ? value / qty : 0,
+          openingStock: cOpen ? Math.max(0, int(getCell(ws, r, cOpen.col))) : null,
+          fcInternal: qty,
+          fcCustomer: cFcKH ? int(getCell(ws, r, cFcKH.col)) : 0,
+          batches: [],
+          factoryReturnQty: null,
+          factoryReturnDate: null,
+          isKey: false,
+          channel: null,
+          issues: [],
+        });
+      }
+      const rows = [...map.values()];
+      if (!rows.length) continue;
+      return { sheet: ws.name, sheets: [ws.name], columns, rows, warnings };
+    }
+  }
+  return null;
 }
