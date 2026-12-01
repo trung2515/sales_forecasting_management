@@ -6,7 +6,7 @@ import type { BatchDTO } from '../../../shared/types';
 import { api } from '../lib/api';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
 import { dm, dmy, money, n, parseNum, pct } from '../lib/format';
-import { Button, ErrorBox, Input, LevelBadge } from './ui';
+import { Button, DateInput, ErrorBox, Input, LevelBadge } from './ui';
 
 export function RowDetail({ item, onClose }: { item: ComputedRow; onClose: () => void }) {
   const { row, m } = item;
@@ -161,7 +161,7 @@ export function RowDetail({ item, onClose }: { item: ComputedRow; onClose: () =>
                       <Input value={b.qty} onChange={(e) => setBatches(batches.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} className="w-28 text-right" />
                     </td>
                     <td>
-                      <Input type="date" value={b.date} onChange={(e) => setBatches(batches.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} />
+                      <DateInput allowEmpty value={b.date} onCommit={(v) => setBatches(batches.map((x, j) => (j === i ? { ...x, date: v } : x)))} />
                     </td>
                     <td>
                       <Input value={b.note} onChange={(e) => setBatches(batches.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)))} className="w-64" />

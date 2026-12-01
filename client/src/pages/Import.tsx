@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, Upload } from 'lucide-react';
 import { monthLabel, todayISO } from '../../../shared/calc';
-import { Button, Card, ErrorBox, Input, PageHeader, Select } from '../components/ui';
+import { Button, Card, ErrorBox, MonthInput, PageHeader, Select } from '../components/ui';
 import { api, type PreviewResponse } from '../lib/api';
 import { useAppState } from '../lib/app-state';
 import { dm, dmy, money, n } from '../lib/format';
@@ -66,7 +66,7 @@ export function ImportPage() {
         <div className="grid gap-4 md:grid-cols-3">
           <label className="block text-sm">
             <span className="text-slate-600">Tháng kế hoạch</span>
-            <Input type="month" value={monthId} onChange={(e) => { setMonth(e.target.value); setPreview(null); }} className="mt-1 block w-full" />
+            <MonthInput value={monthId} onChange={(v) => { setMonth(v); setPreview(null); }} className="mt-1 flex!" />
             {exists && <span className="mt-1 block text-xs text-amber-700">Tháng này đã có dữ liệu: import lại sẽ cập nhật kế hoạch, giữ nguyên số đã nhập hằng ngày.</span>}
           </label>
           <FilePick

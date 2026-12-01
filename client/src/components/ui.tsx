@@ -185,9 +185,42 @@ export function RatioPill({ value, level, sub, title }: { value: number | null; 
   );
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** ISO yyyy-mm-dd -> dd/mm/yyyy */
+export function isoToDmy(iso: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/** Chuỗi người dùng gõ (dd/mm/yyyy, ddmmyyyy, d/m/yyyy) -> ISO, hoặc null nếu chưa hợp lệ */
+export function dmyToIso(text: string): string | null {
+  const t = text.trim();
+  let d: number, m: number, y: number;
+  const a = t.match(/^(\d{1,2})[/.\-\s](\d{1,2})[/.\-\s](\d{4})$/);
+  const b = t.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (a) [d, m, y] = [Number(a[1]), Number(a[2]), Number(a[3])];
+  else if (b) [d, m, y] = [Number(b[1]), Number(b[2]), Number(b[3])];
+  else return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${pad2(m)}-${pad2(d)}`;
+}
+
+/** Tự chèn dấu "/" khi gõ số: 0112 -> 01/12, 01122026 -> 01/12/2026 */
+function maskDmy(raw: string) {
+  if (/[^\d]/.test(raw.replace(/\//g, ''))) return raw;
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
 /**
- * Ô chọn ngày gõ tay được: giữ giá trị tạm trong lúc gõ (trình duyệt trả "" khi ngày chưa đủ),
- * chỉ áp dụng khi ngày hợp lệ (sau 0,6 giây ngừng gõ, khi Enter hoặc khi rời ô).
+ * Ô ngày luôn hiển thị dd/mm/yyyy (không phụ thuộc cài đặt ngôn ngữ của Windows/trình duyệt).
+ * Gõ tay được (tự chèn "/"), có nút lịch để chọn. Chỉ áp dụng khi ngày hợp lệ:
+ * sau 0,6 giây ngừng gõ, khi Enter hoặc khi rời ô.
  */
 export function DateInput({
   value,
@@ -195,47 +228,135 @@ export function DateInput({
   min,
   max,
   className,
+  allowEmpty,
 }: {
   value: string;
   onCommit: (v: string) => void;
   min?: string;
   max?: string;
   className?: string;
+  /** Cho phép xóa trống (commit "") */
+  allowEmpty?: boolean;
 }) {
-  const [v, setV] = useState(value);
+  const [text, setText] = useState(isoToDmy(value));
   const last = useRef(value);
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    setV(value);
+    setText(isoToDmy(value));
     last.current = value;
   }, [value]);
-  const valid = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x) && (!min || x >= min) && (!max || x <= max);
-  const commit = (x: string) => {
-    if (valid(x) && x !== last.current) {
-      last.current = x;
-      onCommit(x);
+
+  const parse = (t: string): string | null => {
+    if (allowEmpty && t.trim() === '') return '';
+    const iso = dmyToIso(t);
+    if (!iso) return null;
+    if ((min && iso < min) || (max && iso > max)) return null;
+    return iso;
+  };
+  const commit = (t: string) => {
+    const iso = parse(t);
+    if (iso == null) return false;
+    if (iso !== last.current) {
+      last.current = iso;
+      onCommit(iso);
     }
+    setText(isoToDmy(iso));
+    return true;
   };
   useEffect(() => {
-    if (!valid(v) || v === last.current) return;
-    const t = setTimeout(() => commit(v), 600);
+    const iso = parse(text);
+    if (iso == null || iso === last.current) return;
+    const t = setTimeout(() => commit(text), 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v]);
+  }, [text]);
+
+  const invalid = text !== '' && parse(text) == null && text.replace(/\D/g, '').length >= 8;
+
   return (
-    <input
-      type="date"
-      value={v}
-      min={min}
-      max={max}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={() => (valid(v) ? commit(v) : setV(last.current))}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit(v);
-      }}
+    <span
       className={cn(
-        'rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
+        'relative inline-flex items-center rounded-lg border bg-white transition focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100',
+        invalid ? 'border-rose-400' : 'border-slate-300',
         className,
       )}
-    />
+    >
+      <input
+        type="text"
+        inputMode="numeric"
+        placeholder="dd/mm/yyyy"
+        value={text}
+        onChange={(e) => setText(maskDmy(e.target.value))}
+        onBlur={() => {
+          if (!commit(text)) setText(isoToDmy(last.current));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit(text);
+          if (e.key === 'Escape') setText(isoToDmy(last.current));
+        }}
+        onFocus={(e) => e.target.select()}
+        className="w-[6.5rem] bg-transparent py-1 pr-1 pl-2 text-sm tabular-nums outline-none"
+        title={invalid ? 'Ngày không hợp lệ hoặc ngoài phạm vi' : 'Định dạng dd/mm/yyyy'}
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        className="px-1.5 text-slate-400 hover:text-brand-600"
+        title="Chọn trên lịch"
+        onClick={() => {
+          const el = picker.current;
+          if (!el) return;
+          el.value = parse(text) || last.current || '';
+          try {
+            el.showPicker();
+          } catch {
+            el.focus();
+          }
+        }}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      </button>
+      {/* Lịch của trình duyệt, ẩn đi — chỉ dùng để chọn bằng chuột */}
+      <input
+        ref={picker}
+        type="date"
+        tabIndex={-1}
+        aria-hidden
+        min={min}
+        max={max}
+        className="pointer-events-none absolute right-0 bottom-0 h-0 w-0 opacity-0"
+        onChange={(e) => e.target.value && commit(isoToDmy(e.target.value))}
+      />
+    </span>
+  );
+}
+
+/** Ô tháng luôn hiển thị mm/yyyy. value dạng "2026-12". */
+export function MonthInput({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
+  const [y, m] = value ? value.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
+  const years = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - 2 + i);
+  if (!years.includes(y)) years.push(y);
+  const sel = 'rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+  return (
+    <span className={cn('inline-flex items-center gap-1', className)}>
+      <select className={sel} value={m} onChange={(e) => onChange(`${y}-${pad2(Number(e.target.value))}`)} aria-label="Tháng">
+        {Array.from({ length: 12 }, (_, i) => (
+          <option key={i + 1} value={i + 1}>
+            Tháng {pad2(i + 1)}
+          </option>
+        ))}
+      </select>
+      <span className="text-slate-400">/</span>
+      <select className={sel} value={y} onChange={(e) => onChange(`${e.target.value}-${pad2(m)}`)} aria-label="Năm">
+        {years.sort().map((yy) => (
+          <option key={yy} value={yy}>
+            {yy}
+          </option>
+        ))}
+      </select>
+    </span>
   );
 }
