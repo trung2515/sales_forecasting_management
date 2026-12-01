@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, FileSpreadsheet, Save, X } from 'lucide-reac
 import { clampAsOf, computeRow, monthDays } from '../../../shared/calc';
 import type { EntryDTO, MonthBoardDTO } from '../../../shared/types';
 import { Filters, useFilters } from '../components/Filters';
-import { Button, Card, Empty, ErrorBox, Input, LevelBadge } from '../components/ui';
+import { Button, Card, CustomerTag, Empty, ErrorBox, Input, LevelBadge, PageHeader, ProductCell } from '../components/ui';
 import { api, type SellInImport, type StockImport } from '../lib/api';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
 import { cn, dm, dmy, n, parseNum, pct } from '../lib/format';
@@ -275,7 +275,7 @@ export function DailyPage() {
   const sellDatesInMonth = sellImp?.dates.filter((d) => d.startsWith(monthId)) ?? [];
 
   const inputCell = (rowId: number, field: Field, r: number, fi: number) => (
-    <td key={field} className={cn('bg-sky-50/40 px-1! py-0.5!', field === 'note' ? 'w-48' : 'w-24')}>
+    <td key={field} className={cn('px-1.5! py-1!', field === 'delivered' || field === 'note' ? 'bg-amber-50/30' : 'bg-brand-50/30')}>
       <input
         data-r={r}
         data-f={fi}
@@ -286,17 +286,21 @@ export function DailyPage() {
         onFocus={(e) => e.target.select()}
         inputMode={field === 'note' ? 'text' : 'numeric'}
         className={cn(
-          'w-full rounded border border-transparent bg-slate-50 px-2 py-1 text-sm outline-none hover:border-slate-300 focus:border-sky-500 focus:bg-white',
+          'w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-sm outline-none transition hover:border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
           field === 'note' ? 'text-left' : 'text-right tabular-nums',
-          drafts[rowId]?.[field] !== undefined && 'border-amber-300 bg-amber-50',
+          drafts[rowId]?.[field] !== undefined && 'border-amber-400 bg-amber-50 font-medium',
         )}
       />
     </td>
   );
 
   return (
-    <div className="space-y-4">
-      <Card>
+    <div className="flex h-full flex-col gap-4">
+      <PageHeader
+        title="Nhập hằng ngày"
+        description="Import sell-in và tồn kho từ Excel, nhập tay trả hàng thực tế và ghi chú. Số mới nhập có viền vàng cho đến khi bấm Lưu."
+      />
+      <Card bodyClassName="p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1">
             <Button variant="secondary" disabled={idx <= 0} onClick={() => changeDate(days[idx - 1])}>
@@ -324,7 +328,7 @@ export function DailyPage() {
         </div>
 
         {/* Import từ Excel */}
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2">
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
           <Button variant="secondary" onClick={() => sellRef.current?.click()} disabled={sellM.isPending}>
             <FileSpreadsheet size={16} className="text-emerald-600" /> {sellM.isPending ? 'Đang đọc…' : 'Import sell-in'}
           </Button>
@@ -434,26 +438,24 @@ export function DailyPage() {
           <Filters f={f} setF={setF} customers={customers} count={filtered.length} />
         </div>
         <ErrorBox error={save.error} />
-        <p className="mt-2 text-xs text-slate-500">
-          Sell-in nhập số <b>trong ngày</b>. Tổng tồn = Tồn MB + Tồn MN. Trả hàng TT và Ghi chú nhập tay. Enter/↑↓ để di chuyển, có thể dán (Ctrl+V) cả cột từ
-          Excel. Để trống ô và lưu để xóa số đã nhập.
+        <p className="mt-2 text-xs text-slate-400">
+          Sell-in là số <b>trong ngày</b> · Tổng tồn = Tồn MB + Tồn MN · Enter / ↑↓ để di chuyển · dán (Ctrl+V) được cả cột từ Excel · để trống ô rồi Lưu để xóa số.
         </p>
       </Card>
 
-      <div className="max-h-[calc(100vh-330px)] overflow-auto rounded-lg border border-slate-200 bg-white">
-        <table className="tbl w-full">
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table className="tbl">
           <thead>
             <tr>
-              <th>Mã hàng</th>
-              <th>Tên hàng</th>
+              <th className="sticky left-0 z-20 min-w-60">Sản phẩm</th>
               <th>Khách</th>
               <th className="num">FC nội bộ</th>
-              <th className="num w-24 bg-sky-100! pr-3!">Sell-in</th>
-              <th className="num w-24 bg-sky-100! pr-3!">Tồn MB</th>
-              <th className="num w-24 bg-sky-100! pr-3!">Tồn MN</th>
-              <th className="num w-24 bg-sky-200!">Tổng tồn</th>
-              <th className="num w-24 bg-sky-100! pr-3!">Trả hàng TT</th>
-              <th className="w-48 bg-sky-100! pl-3!">Ghi chú</th>
+              <th className="num min-w-28 bg-brand-100! pr-4! text-brand-800!">Sell-in</th>
+              <th className="num min-w-28 bg-brand-100! pr-4! text-brand-800!">Tồn MB</th>
+              <th className="num min-w-28 bg-brand-100! pr-4! text-brand-800!">Tồn MN</th>
+              <th className="num min-w-24 bg-brand-200! text-brand-900!">Tổng tồn</th>
+              <th className="num min-w-28 bg-amber-100! pr-4! text-amber-800!">Trả hàng TT</th>
+              <th className="min-w-56 bg-amber-100! pl-4! text-amber-800!">Ghi chú</th>
               <th className="num">Lũy kế sell-in</th>
               <th className="num">% đạt</th>
               <th className="num">Tồn sổ sách</th>
@@ -465,15 +467,18 @@ export function DailyPage() {
               const dirty = !!drafts[row.id];
               const total = totalOf(row.id);
               return (
-                <tr key={row.id} className={cn(dirty && 'bg-amber-50/70')}>
-                  <td className="font-mono text-xs">{row.productCode}</td>
-                  <td className="max-w-72 truncate" title={row.productName}>{row.productName}</td>
-                  <td className="text-xs">{row.customer}</td>
+                <tr key={row.id} className={cn('group', dirty && '[&>td]:bg-amber-50/70')}>
+                  <td className={cn('sticky left-0 z-10 max-w-64 group-hover:bg-brand-50', dirty ? 'bg-amber-50' : 'bg-white')}>
+                    <ProductCell code={row.productCode} name={row.productName} isKey={row.isKey} />
+                  </td>
+                  <td>
+                    <CustomerTag name={row.customer} />
+                  </td>
                   <td className="num">{n(row.fcInternal)}</td>
                   {inputCell(row.id, 'sellIn', r, 0)}
                   {inputCell(row.id, 'stockNorth', r, 1)}
                   {inputCell(row.id, 'stockSouth', r, 2)}
-                  <td className="num w-24 bg-sky-50 font-medium">{total == null ? '' : n(total)}</td>
+                  <td className="num bg-brand-50 font-semibold text-brand-900">{total == null ? '' : n(total)}</td>
                   {inputCell(row.id, 'delivered', r, 3)}
                   {inputCell(row.id, 'note', r, 4)}
                   <td className="num">{n(m.sellInMTD)}</td>

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, Upload } from 'lucide-react';
 import { monthLabel, todayISO } from '../../../shared/calc';
-import { Button, Card, ErrorBox, Input, Select } from '../components/ui';
+import { Button, Card, ErrorBox, Input, PageHeader, Select } from '../components/ui';
 import { api, type PreviewResponse } from '../lib/api';
 import { useAppState } from '../lib/app-state';
 import { dm, dmy, money, n } from '../lib/format';
@@ -58,7 +58,11 @@ export function ImportPage() {
 
   return (
     <div className="space-y-5">
-      <Card title="Import kế hoạch đầu tháng">
+      <PageHeader
+        title="Import đầu tháng"
+        description="Tải lịch trả hàng SX nhà máy và FC tháng để tạo kế hoạch. Import lại cùng tháng sẽ cập nhật kế hoạch, giữ nguyên số đã nhập hằng ngày."
+      />
+      <Card title="Chọn tháng và file">
         <div className="grid gap-4 md:grid-cols-3">
           <label className="block text-sm">
             <span className="text-slate-600">Tháng kế hoạch</span>
@@ -160,7 +164,7 @@ export function ImportPage() {
               Chỉ dòng cần kiểm tra ({preview.rows.filter((r) => r.issues.length).length})
             </label>
           </div>
-          <div className="max-h-[520px] overflow-auto rounded border border-slate-200">
+          <div className="max-h-[520px] overflow-auto rounded-lg border border-slate-200">
             <table className="tbl w-full">
               <thead>
                 <tr>
@@ -207,7 +211,7 @@ function FilePick({ label, hint, file, onChange }: { label: string; hint: string
   return (
     <label className="block cursor-pointer text-sm">
       <span className="text-slate-600">{label}</span>
-      <div className="mt-1 flex items-center gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 hover:border-sky-400">
+      <div className="mt-1 flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 hover:border-brand-500 hover:bg-brand-50">
         <FileSpreadsheet size={18} className="text-emerald-600" />
         <span className="truncate">{file ? file.name : 'Chọn file .xlsx'}</span>
       </div>

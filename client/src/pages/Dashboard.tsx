@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ALERT_LABEL, cumulativeSeries, monthLabel, sumTotals } from '../../../shared/calc';
+import { AlertTriangle, ArrowRight, Boxes, CalendarClock, Target, TrendingUp } from 'lucide-react';
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ALERT_LABEL, cumulativeSeries, monthLabel, sumTotals, workingDays } from '../../../shared/calc';
 import type { Alert, Level } from '../../../shared/types';
-import { Card, Empty, ErrorBox, LevelBadge, ProgressBar, Stat } from '../components/ui';
+import { Card, CustomerTag, Empty, ErrorBox, LevelBadge, PageHeader, ProductCell, ProgressBar, Stat } from '../components/ui';
 import { RowDetail } from '../components/RowDetail';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
 import { dmy, money, n, pct } from '../lib/format';
@@ -12,6 +13,8 @@ function levelFor(projectedPct: number | null, red: number, yellow: number): Lev
   if (projectedPct == null) return 'gray';
   return projectedPct < red ? 'red' : projectedPct < yellow ? 'yellow' : 'green';
 }
+
+const compact = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}k` : String(v));
 
 export function DashboardPage() {
   const { monthId, asOf } = useAppState();
@@ -30,15 +33,32 @@ export function DashboardPage() {
     const rank = { red: 0, yellow: 1, green: 2, gray: 3 };
     return list.sort((x, y) => rank[x.a.level] - rank[y.a.level] || y.c.m.fcInternalValue - x.c.m.fcInternalValue);
   }, [computed]);
-  const series = useMemo(
-    () => (data && monthId ? cumulativeSeries(data.rows, data.entries, monthId, data.settings, asOf) : []),
-    [data, monthId, asOf],
-  );
+
+  // Lũy kế thực tế + mục tiêu + đường dự báo từ ngày "tính đến" tới cuối tháng
+  const series = useMemo(() => {
+    if (!data || !monthId) return [];
+    const base = cumulativeSeries(data.rows, data.entries, monthId, data.settings, asOf);
+    const wd = new Set(workingDays(monthId, data.settings));
+    const idx = base.findIndex((p) => p.date === asOf);
+    if (idx < 0) return base.map((p) => ({ ...p, forecast: null as number | null }));
+    const cumNow = base[idx].actual ?? 0;
+    const remaining = base.slice(idx + 1).filter((p) => wd.has(p.date)).length;
+    let k = 0;
+    return base.map((p, i) => {
+      if (i < idx) return { ...p, forecast: null as number | null };
+      if (i > idx && wd.has(p.date)) k++;
+      return { ...p, forecast: Math.round(cumNow + (remaining ? ((totals.projected - cumNow) * k) / remaining : 0)) };
+    });
+  }, [data, monthId, asOf, totals.projected]);
 
   if (!monthId)
     return (
       <Empty>
-        Chưa có tháng nào. Vào <Link to="/import" className="text-sky-700 underline">Import đầu tháng</Link> để tải 2 file Excel.
+        Chưa có tháng nào. Vào{' '}
+        <Link to="/import" className="font-medium text-brand-600 underline">
+          Import đầu tháng
+        </Link>{' '}
+        để tải file kế hoạch.
       </Empty>
     );
   if (isLoading) return <div className="text-sm text-slate-500">Đang tải…</div>;
@@ -49,93 +69,123 @@ export function DashboardPage() {
   const lv = levelFor(totals.projectedPct, s.kpiRedBelow, s.kpiYellowBelow);
   const lvV = levelFor(totals.projectedPctValue, s.kpiRedBelow, s.kpiYellowBelow);
   const detailRow = computed.find((c) => c.row.id === detail);
+  const redCount = computed.filter((c) => c.m.level === 'red').length;
+  const yellowCount = computed.filter((c) => c.m.level === 'yellow').length;
 
   return (
     <div className="space-y-5">
-      <div className="flex items-baseline gap-3">
-        <h1 className="text-xl font-semibold">{monthLabel(monthId)}</h1>
-        <span className="text-sm text-slate-500">tính đến {dmy(asOf)} · đã qua {pct(timePct)} thời gian (ngày làm việc)</span>
+      <PageHeader
+        title={`Dashboard KPI · ${monthLabel(monthId)}`}
+        description={
+          <>
+            Số liệu tính đến <b className="text-slate-700">{dmy(asOf)}</b> · đã qua <b className="text-slate-700">{pct(timePct)}</b> thời gian (ngày làm việc)
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="% đạt KPI (số lượng)" value={pct(totals.pct, 1)} sub={`${n(totals.sellIn)} / ${n(totals.fcInternal)} FC nội bộ`} icon={<Target size={16} />} />
+        <Stat label="Dự báo cuối tháng (SL)" value={pct(totals.projectedPct, 1)} sub={`≈ ${n(totals.projected)} sản phẩm`} level={lv} icon={<TrendingUp size={16} />} />
+        <Stat label="% đạt KPI (giá trị)" value={pct(totals.pctValue, 1)} sub={`${money(totals.sellInValue)} / ${money(totals.fcInternalValue)}`} icon={<Boxes size={16} />} />
+        <Stat label="Dự báo cuối tháng (giá trị)" value={pct(totals.projectedPctValue, 1)} sub={`≈ ${money(totals.projectedValue)}`} level={lvV} icon={<CalendarClock size={16} />} />
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="% đạt (số lượng)" value={pct(totals.pct, 1)} sub={`${n(totals.sellIn)} / ${n(totals.fcInternal)} FC nội bộ`} />
-        <Stat label="Dự báo cuối tháng (SL)" value={pct(totals.projectedPct, 1)} sub={`${n(totals.projected)} sản phẩm`} level={lv} />
-        <Stat label="% đạt (giá trị)" value={pct(totals.pctValue, 1)} sub={`${money(totals.sellInValue)} / ${money(totals.fcInternalValue)}`} />
-        <Stat label="Dự báo cuối tháng (giá trị)" value={pct(totals.projectedPctValue, 1)} sub={money(totals.projectedValue)} level={lvV} />
-      </div>
-
-      <div className="grid gap-5 xl:grid-cols-5">
-        <Card title="Sell-in lũy kế so với mục tiêu FC nội bộ" className="xl:col-span-3">
-          <div className="h-72">
+      <div className="grid gap-5 xl:grid-cols-3">
+        <Card title="Tiến độ sell-in lũy kế" subtitle="So với mục tiêu FC nội bộ chia đều theo ngày làm việc" className="xl:col-span-2">
+          <div className="h-64">
             <ResponsiveContainer>
-              <ComposedChart data={series} margin={{ left: 10, right: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="l" tick={{ fontSize: 11 }} tickFormatter={(v) => n(v)} width={70} />
-                <YAxis yAxisId="r" orientation="right" tick={{ fontSize: 11 }} tickFormatter={(v) => n(v)} width={60} />
-                <Tooltip formatter={(v: number) => n(v)} labelFormatter={(l) => `Ngày ${l}`} />
-                <Legend />
-                <Bar yAxisId="r" dataKey="daily" name="Sell-in trong ngày" fill="#bae6fd" />
-                <Line yAxisId="l" dataKey="target" name="Mục tiêu lũy kế" stroke="#94a3b8" strokeDasharray="5 4" dot={false} />
-                <Line yAxisId="l" dataKey="actual" name="Thực tế lũy kế" stroke="#0369a1" strokeWidth={2} dot={false} connectNulls={false} />
+              <ComposedChart data={series} margin={{ left: 0, right: 8, top: 14 }}>
+                <defs>
+                  <linearGradient id="gActual" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#2f7de1" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#2f7de1" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={{ stroke: '#cbd5e1' }} interval={1} />
+                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={compact} width={48} tickLine={false} axisLine={false} />
+                <Tooltip formatter={(v: number, name: string) => [n(v), name]} labelFormatter={(l) => `Ngày ${l}`} contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12 }} />
+                <ReferenceLine x={asOf.slice(8)} stroke="#94a3b8" strokeDasharray="2 2" label={{ value: 'Tính đến', fontSize: 10, fill: '#64748b', position: 'top' }} />
+                <Line dataKey="target" name="Mục tiêu lũy kế" stroke="#94a3b8" strokeDasharray="5 4" dot={false} strokeWidth={1.5} />
+                <Area dataKey="actual" name="Thực tế lũy kế" stroke="#2f7de1" strokeWidth={2.5} fill="url(#gActual)" connectNulls={false} dot={{ r: 2 }} />
+                <Line dataKey="forecast" name="Dự báo" stroke="#f59e0b" strokeDasharray="4 3" dot={false} strokeWidth={2} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
+          <div className="mt-1 h-20">
+            <ResponsiveContainer>
+              <BarChart data={series} margin={{ left: 0, right: 8 }}>
+                <XAxis dataKey="label" hide />
+                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickFormatter={compact} width={48} tickLine={false} axisLine={false} />
+                <Tooltip formatter={(v: number) => [n(v), 'Sell-in trong ngày']} labelFormatter={(l) => `Ngày ${l}`} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                <Bar dataKey="daily" fill="#93c5fd" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-500">
+            <LegendItem color="#2f7de1" label="Thực tế lũy kế" />
+            <LegendItem color="#94a3b8" label="Mục tiêu lũy kế" dashed />
+            <LegendItem color="#f59e0b" label="Dự báo đến cuối tháng" dashed />
+            <LegendItem color="#93c5fd" label="Sell-in trong ngày (biểu đồ dưới)" />
+          </div>
         </Card>
 
-        <Card title="Theo khách hàng" className="xl:col-span-2">
-          <table className="tbl w-full">
-            <thead>
-              <tr>
-                <th>Khách</th>
-                <th className="num">FC nội bộ</th>
-                <th className="num">Sell-in</th>
-                <th>% đạt</th>
-                <th className="num">Dự báo</th>
-                <th className="num">Cảnh báo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {byCustomer.map(({ customer, t }) => (
-                <tr key={customer}>
-                  <td className="font-medium">{customer}</td>
-                  <td className="num">{n(t.fcInternal)}</td>
-                  <td className="num">{n(t.sellIn)}</td>
-                  <td>
-                    <div className="flex items-center gap-2">
-                      <ProgressBar value={t.pct} marker={timePct} />
-                      <span className="text-xs tabular-nums">{pct(t.pct)}</span>
-                    </div>
-                  </td>
-                  <td className="num">
-                    <LevelBadge level={levelFor(t.projectedPct, s.kpiRedBelow, s.kpiYellowBelow)}>{pct(t.projectedPct)}</LevelBadge>
-                  </td>
-                  <td className="num text-xs">
-                    {t.red > 0 && <span className="text-rose-600">{t.red} đỏ</span>} {t.yellow > 0 && <span className="text-amber-600">{t.yellow} vàng</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <Card title="Theo khách hàng" subtitle="Sắp xếp theo giá trị FC">
+          <div className="space-y-3">
+            {byCustomer.map(({ customer, t }) => {
+              const l = levelFor(t.projectedPct, s.kpiRedBelow, s.kpiYellowBelow);
+              return (
+                <div key={customer} className="rounded-lg border border-slate-200 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">{customer}</span>
+                    <LevelBadge level={l}>Dự báo {pct(t.projectedPct)}</LevelBadge>
+                  </div>
+                  <div className="mt-2 flex items-center gap-3">
+                    <ProgressBar value={t.pct} marker={timePct} className="w-full flex-1" />
+                    <span className="w-12 text-right text-sm font-semibold tabular-nums">{pct(t.pct)}</span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                    <span>
+                      {n(t.sellIn)} / {n(t.fcInternal)} SP · {money(t.sellInValue)}
+                    </span>
+                    <span>
+                      {t.red > 0 && <span className="font-medium text-rose-600">{t.red} đỏ</span>}
+                      {t.red > 0 && t.yellow > 0 && ' · '}
+                      {t.yellow > 0 && <span className="font-medium text-amber-600">{t.yellow} vàng</span>}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </Card>
       </div>
 
       <Card
-        title={`Cần xử lý (${alerts.length} cảnh báo trên ${computed.filter((c) => c.m.alerts.length).length} mã)`}
-        actions={<Link to="/board" className="text-sm text-sky-700 hover:underline">Xem bảng quản lý →</Link>}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-500" /> Cần xử lý
+          </span>
+        }
+        subtitle={`${alerts.length} cảnh báo · ${redCount} mã đỏ · ${yellowCount} mã vàng`}
+        actions={
+          <Link to="/board" className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
+            Bảng quản lý <ArrowRight size={14} />
+          </Link>
+        }
+        bodyClassName="p-0"
       >
         {!alerts.length ? (
-          <div className="text-sm text-slate-500">Không có cảnh báo 🎉</div>
+          <div className="p-6 text-sm text-slate-500">Không có cảnh báo 🎉</div>
         ) : (
-          <div className="max-h-[480px] overflow-auto">
-            <table className="tbl w-full">
+          <div className="max-h-[460px] overflow-auto rounded-b-xl">
+            <table className="tbl">
               <thead>
                 <tr>
-                  <th>Mức</th>
-                  <th>Loại</th>
-                  <th>Khách</th>
-                  <th>Mã hàng</th>
-                  <th>Tên hàng</th>
+                  <th className="w-28">Mức</th>
+                  <th className="w-44">Loại</th>
+                  <th className="w-72">Sản phẩm</th>
+                  <th className="w-20">Khách</th>
                   <th>Chi tiết</th>
                 </tr>
               </thead>
@@ -143,12 +193,15 @@ export function DashboardPage() {
                 {alerts.slice(0, 200).map(({ c, a }, i) => (
                   <tr key={i} className="cursor-pointer" onClick={() => setDetail(c.row.id)}>
                     <td>
-                      <LevelBadge level={a.level}>{a.level === 'red' ? 'Đỏ' : 'Vàng'}</LevelBadge>
+                      <LevelBadge level={a.level}>{a.level === 'red' ? 'Nghiêm trọng' : 'Chú ý'}</LevelBadge>
                     </td>
-                    <td className="text-xs">{ALERT_LABEL[a.type]}</td>
-                    <td>{c.row.customer}</td>
-                    <td className="font-mono text-xs">{c.row.productCode}</td>
-                    <td className="max-w-72 truncate" title={c.row.productName}>{c.row.productName}</td>
+                    <td className="text-xs font-medium text-slate-700">{ALERT_LABEL[a.type]}</td>
+                    <td className="max-w-72">
+                      <ProductCell code={c.row.productCode} name={c.row.productName} isKey={c.row.isKey} />
+                    </td>
+                    <td>
+                      <CustomerTag name={c.row.customer} />
+                    </td>
                     <td className="whitespace-normal text-xs text-slate-600">{a.message}</td>
                   </tr>
                 ))}
@@ -160,5 +213,14 @@ export function DashboardPage() {
 
       {detailRow && <RowDetail item={detailRow} onClose={() => setDetail(null)} />}
     </div>
+  );
+}
+
+function LegendItem({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="inline-block w-5" style={dashed ? { borderTop: `2px dashed ${color}` } : { height: 3, background: color, borderRadius: 2 }} />
+      {label}
+    </span>
   );
 }

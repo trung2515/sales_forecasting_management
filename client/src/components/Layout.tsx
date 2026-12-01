@@ -1,10 +1,9 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { BarChart3, ClipboardEdit, FileDown, Settings, Table2, Upload } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardEdit, FileDown, Settings, Table2, TrendingUp, Upload } from 'lucide-react';
 import { monthLabel } from '../../../shared/calc';
 import { useAppState } from '../lib/app-state';
 import { api } from '../lib/api';
 import { cn } from '../lib/format';
-import { Input, Select } from './ui';
 
 const nav = [
   { to: '/', label: 'Dashboard KPI', icon: BarChart3 },
@@ -18,54 +17,74 @@ export function Layout() {
   const { months, monthId, setMonthId, asOf, setAsOf } = useAppState();
   return (
     <div className="flex h-full">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
-        <div className="px-4 py-4">
-          <div className="text-base font-bold text-sky-800">Sales Forecast</div>
-          <div className="text-xs text-slate-500">Quản lý FC & KPI bán hàng</div>
+      <aside className="flex w-60 shrink-0 flex-col bg-brand-900 text-slate-300">
+        <div className="flex items-center gap-2.5 px-5 py-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-500 text-white shadow">
+            <TrendingUp size={20} />
+          </div>
+          <div>
+            <div className="text-[15px] font-semibold leading-tight text-white">Sales Forecast</div>
+            <div className="text-[11px] text-slate-400">Quản lý FC & KPI bán hàng</div>
+          </div>
         </div>
-        <nav className="flex-1 space-y-0.5 px-2">
+        <nav className="flex-1 space-y-0.5 px-3 py-2">
           {nav.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               end={to === '/'}
               className={({ isActive }) =>
-                cn('flex items-center gap-2 rounded-md px-3 py-2 text-sm', isActive ? 'bg-sky-50 font-medium text-sky-800' : 'text-slate-600 hover:bg-slate-50')
+                cn(
+                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                  isActive ? 'bg-white/10 font-medium text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white',
+                )
               }
             >
-              <Icon size={16} /> {label}
+              <Icon size={17} /> {label}
             </NavLink>
           ))}
         </nav>
+        <div className="border-t border-white/10 px-5 py-3 text-[11px] text-slate-500">Dữ liệu lưu tại data/app.db</div>
       </aside>
+
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-5 py-2.5">
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            Tháng
-            <Select value={monthId ?? ''} onChange={(e) => setMonthId(e.target.value)} disabled={!months.length}>
+        <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-6 py-3">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <label className="flex items-center gap-2 px-2 text-xs font-medium text-slate-500">
+              <CalendarDays size={15} /> Tháng
+            </label>
+            <select
+              value={monthId ?? ''}
+              onChange={(e) => setMonthId(e.target.value)}
+              disabled={!months.length}
+              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-sm font-medium text-slate-800 outline-none focus:border-brand-500"
+            >
               {!months.length && <option value="">Chưa có dữ liệu</option>}
               {months.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {monthLabel(m.id)} ({m.rows} mã)
+                  {monthLabel(m.id)} · {m.rows} mã
                 </option>
               ))}
-            </Select>
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            Tính đến ngày
-            <Input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} />
-          </label>
+            </select>
+            <span className="px-2 text-xs font-medium text-slate-500">Tính đến</span>
+            <input
+              type="date"
+              value={asOf}
+              onChange={(e) => e.target.value && setAsOf(e.target.value)}
+              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-sm text-slate-800 outline-none focus:border-brand-500"
+            />
+          </div>
           <div className="flex-1" />
           {monthId && (
             <a
               href={api.exportUrl(monthId, asOf)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
             >
               <FileDown size={16} /> Xuất Excel
             </a>
           )}
         </header>
-        <main className="min-h-0 flex-1 overflow-auto p-5">
+        <main className="min-h-0 flex-1 overflow-auto px-6 py-5">
           <Outlet />
         </main>
       </div>

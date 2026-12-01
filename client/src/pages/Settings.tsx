@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { monthLabel } from '../../../shared/calc';
 import type { Settings } from '../../../shared/types';
-import { Button, Card, ErrorBox, Input } from '../components/ui';
+import { Button, Card, ErrorBox, Input, PageHeader } from '../components/ui';
 import { api } from '../lib/api';
 import { useAppState } from '../lib/app-state';
 import { dmy } from '../lib/format';
@@ -69,6 +69,7 @@ export function SettingsPage() {
 
   return (
     <div className="max-w-4xl space-y-5">
+      <PageHeader title="Cài đặt" description="Ngày làm việc, ngưỡng cảnh báo và quản lý dữ liệu các tháng." />
       <Card title="Ngày làm việc">
         <div className="flex flex-wrap gap-3">
           {WEEKDAYS.map((w, i) => (

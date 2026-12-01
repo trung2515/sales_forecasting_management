@@ -3,6 +3,7 @@ import { daySeries, trackDeliveries, type BatchStatus, type DayCell, type Delive
 import type { EntryDTO, MonthBoardDTO } from '../../../shared/types';
 import type { ComputedRow } from '../lib/app-state';
 import { cn, n } from '../lib/format';
+import { Segmented } from './ui';
 
 type Metric = 'sellIn' | 'stock' | 'delivered';
 type Mode = Metric | 'all';
@@ -148,17 +149,7 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
-          {MODES.map((m) => (
-            <button
-              key={m.key}
-              onClick={() => setMode(m.key)}
-              className={cn('px-3 py-1 text-sm', mode === m.key ? 'bg-sky-700 text-white' : 'bg-white text-slate-600 hover:bg-slate-50')}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <Segmented value={mode} onChange={setMode} options={MODES.map((m) => ({ value: m.key, label: m.label }))} />
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1">
             <span className="inline-block h-3 w-5 outline outline-1 outline-dashed outline-violet-400" /> Ngày có lịch SX (KH)
@@ -174,8 +165,8 @@ export function BoardTimeline({ rows, board, asOf, onOpen }: { rows: ComputedRow
         </div>
       </div>
 
-      <div className="max-h-[calc(100vh-230px)] overflow-auto rounded border border-slate-200">
-        <table className="tbl border-separate border-spacing-0">
+      <div className="max-h-[calc(100vh-330px)] overflow-auto rounded-lg border border-slate-200">
+        <table className="tbl w-max!">
           <thead>
             <tr>
               <th className="sticky left-0 z-30 w-[180px] min-w-[180px] bg-slate-100">Mã hàng</th>
