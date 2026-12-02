@@ -6,11 +6,17 @@ import { Filters, useFilters } from '../components/Filters';
 import { RowDetail } from '../components/RowDetail';
 import { Card, CustomerTag, Empty, ErrorBox, LevelBadge, PageHeader, ProductCell, ProgressBar, Segmented } from '../components/ui';
 import { useAppState, useBoard, type ComputedRow } from '../lib/app-state';
-import { dm, money, n, pct } from '../lib/format';
+import { cn, dm, money, n, pct } from '../lib/format';
 
 type SortKey = 'default' | 'projectedPct' | 'pct' | 'fcValue' | 'level';
 
 const LEVEL_ORDER = { red: 0, yellow: 1, gray: 2, green: 3 };
+
+const STATUS_CHIPS: { key: '' | 'red' | 'yellow' | 'green'; label: string; dot: string; active: string }[] = [
+  { key: 'red', label: 'Không đạt', dot: 'bg-rose-500', active: 'border-rose-300 bg-rose-50 text-rose-700' },
+  { key: 'yellow', label: 'Cần chú ý', dot: 'bg-amber-400', active: 'border-amber-300 bg-amber-50 text-amber-800' },
+  { key: 'green', label: 'Đạt', dot: 'bg-emerald-500', active: 'border-emerald-300 bg-emerald-50 text-emerald-700' },
+];
 
 export function BoardPage() {
   const { monthId, asOf } = useAppState();
@@ -36,6 +42,22 @@ export function BoardPage() {
     return m;
   }, [computed, data, asOf]);
   const showFcKH = useMemo(() => computed.some((c) => c.row.fcCustomer > 0), [computed]);
+  // Đếm theo trạng thái (áp dụng các bộ lọc khác, trừ bộ lọc trạng thái)
+  const statusCounts = useMemo(() => {
+    const q = f.q.trim().toLowerCase();
+    const base = computed.filter(
+      ({ row }) =>
+        (!f.customer || row.customer === f.customer) &&
+        (!f.keyOnly || row.isKey) &&
+        (!q || row.productCode.toLowerCase().includes(q) || row.productName.toLowerCase().includes(q)),
+    );
+    const c: Record<string, number> = { all: base.length, alert: 0, red: 0, yellow: 0, green: 0 };
+    for (const { m } of base) {
+      if (m.alerts.length) c.alert++;
+      if (m.level === 'red' || m.level === 'yellow' || m.level === 'green') c[m.level]++;
+    }
+    return c;
+  }, [computed, f.customer, f.keyOnly, f.q]);
 
   if (!monthId)
     return (
@@ -73,8 +95,27 @@ export function BoardPage() {
       />
 
       <Card className="flex min-h-0 min-w-0 flex-1 flex-col" bodyClassName="flex min-h-0 min-w-0 flex-1 flex-col p-0">
-        <div className="border-b border-slate-100 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
           <Filters f={f} setF={setF} customers={customers} count={rows.length} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STATUS_CHIPS.map((c) => {
+              const active = f.status === c.key;
+              return (
+                <button
+                  key={c.key || 'all'}
+                  onClick={() => setF({ ...f, status: active ? '' : c.key })}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition',
+                    active ? c.active : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                  )}
+                >
+                  <span className={cn('h-2 w-2 rounded-full', c.dot)} />
+                  {c.label}
+                  <span className="tabular-nums opacity-70">{statusCounts[c.key || 'all']}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {view === 'timeline' && data ? (
