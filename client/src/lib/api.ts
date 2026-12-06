@@ -28,6 +28,9 @@ export type PreviewResponse = ImportPreview & { supplySheets: string[] };
 export interface SellInImport {
   sheet: string;
   byDate: Record<string, Record<number, number>>;
+  /** Tổng toàn bộ file theo dòng kế hoạch (không phân biệt ngày đơn hàng) */
+  total: Record<number, number>;
+  fileDates: { min: string | null; max: string | null; count: number };
   dates: string[];
   summary: { lines: number; matchedQty: number; pendingQty: number; outside: number };
   unmatchedCustomers: { name: string; qty: number }[];

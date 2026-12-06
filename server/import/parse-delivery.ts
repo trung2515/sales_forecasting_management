@@ -60,44 +60,46 @@ export function parseDelivery(wb: ExcelJS.Workbook, monthId: string): DeliveryRe
       }
     }
   } else {
-    // Mẫu mới: 1 sheet  Mã hàng (của khách hàng) | Số lượng | Ngày dự kiến trả | Lịch cập nhật L1...
-    let found = false;
+    // Mẫu mới: 1 hoặc nhiều sheet (Tháng 12.26, T1.27, T2.27, Hàng nhập khẩu…), mỗi sheet có
+    //   Mã hàng | … | Số lượng (KH) | Ngày SX/dự kiến trả/về | (Lịch cập nhật …)
+    // Đọc tất cả các sheet có đủ cột, chỉ lấy các dòng có ngày thuộc tháng đang import.
+    const used: string[] = [];
+    let outside = 0;
     for (const ws of wb.worksheets) {
-      const h = findHeader(ws, [/^Mã hàng/i, /^Số lượng/i, /^Ngày dự kiến/i]);
+      const h = findHeader(ws, [/^Mã (hàng|thương mại)/i, /^Số lượng/i, /^Ngày (dự kiến|SX|về|trả)/i]);
       if (!h) continue;
-      found = true;
-      sheetName = ws.name;
       const [cCode, cQty, cDate] = h.cols;
-      // Các cột "Lịch cập nhật ..." (có thể nhiều lần cập nhật): lấy ngày cập nhật mới nhất, tức cột ngoài cùng bên phải có giá trị
+      // Cột "Lịch cập nhật …": lấy ngày cập nhật mới nhất (cột ngoài cùng bên phải có giá trị)
       const upd: number[] = [];
       ws.getRow(h.row).eachCell((_cell, c) => {
         if (/^Lịch cập nhật/i.test(normHeader(getCell(ws, h.row, c)))) upd.push(c);
       });
-      let outside = 0;
+      let taken = 0;
       for (let r = h.row + 1; r <= ws.rowCount; r++) {
         const code = normCode(getCell(ws, r, cCode));
         const qty = int(getCell(ws, r, cQty));
         if (!code || qty <= 0) continue;
         const planned = parseDate(getCell(ws, r, cDate), y);
         let date = planned;
-        let note = `Lịch trả hàng dòng ${r}`;
+        let note = `${ws.name} – dòng ${r}`;
         for (const c of upd) {
           const d = parseDate(getCell(ws, r, c), y);
           if (d) {
             date = d;
-            note = `Dời lịch: ${planned ? planned.split('-').reverse().join('/') : '?'} → ${d.split('-').reverse().join('/')} (dòng ${r})`;
+            note = `Dời lịch: ${planned ? planned.split('-').reverse().join('/') : '?'} → ${d.split('-').reverse().join('/')} (${ws.name}, dòng ${r})`;
           }
         }
-        if (date && !date.startsWith(monthId)) {
+        if (!date || !date.startsWith(monthId)) {
           outside++;
           continue;
         }
         schedule.set(code, [...(schedule.get(code) ?? []), { qty, date, channel: null, row: r, note }]);
+        taken++;
       }
-      if (outside) warnings.push(`Bỏ qua ${outside} dòng lịch trả hàng có ngày ngoài tháng ${m}/${y}.`);
-      break;
+      if (taken) used.push(`${ws.name} (${taken} dòng)`);
     }
-    if (!found) warnings.push(`File lịch trả hàng không có sheet "Tháng ${m}" hoặc bảng Mã hàng / Số lượng / Ngày dự kiến trả.`);
+    sheetName = used.length ? used.join(', ') : null;
+    if (!used.length) warnings.push(`File lịch trả hàng không có dòng nào có ngày trong tháng ${m}/${y} (cần cột Mã hàng, Số lượng, Ngày SX/dự kiến trả).`);
   }
 
   // 2) Hàng key

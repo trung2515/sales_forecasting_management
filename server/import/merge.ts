@@ -1,18 +1,26 @@
 import type { ImportPreviewRow } from '../../shared/types';
 import type { DeliveryResult } from './parse-delivery';
+import { baseCode } from './daily';
 
 /** Gắn lịch trả hàng (file 1) vào các dòng kế hoạch (file 2). Trả về danh sách cảnh báo. */
 export function mergeSchedule(rows: ImportPreviewRow[], del: DeliveryResult): string[] {
   const out: string[] = [];
   // Lịch SX lấy từ file Lịch trả hàng. Một mã có thể thuộc nhiều khách:
   // gán lịch cho dòng có FC nội bộ lớn nhất và ghi chú để kiểm tra.
+  // So khớp theo mã gốc: FC có thể ghi 2353718E-DG, lịch trả hàng ghi 2353718E
   const rowsByCode = new Map<string, ImportPreviewRow[]>();
   for (const row of rows) {
-    rowsByCode.set(row.productCode, [...(rowsByCode.get(row.productCode) ?? []), row]);
-    row.isKey = del.keyCodes.has(row.productCode);
+    const k = baseCode(row.productCode);
+    rowsByCode.set(k, [...(rowsByCode.get(k) ?? []), row]);
+    row.isKey = del.keyCodes.has(row.productCode) || del.keyCodes.has(k);
+  }
+  const schedByBase = new Map<string, NonNullable<ReturnType<typeof del.schedule.get>>>();
+  for (const [code, list] of del.schedule) {
+    const k = baseCode(code);
+    schedByBase.set(k, [...(schedByBase.get(k) ?? []), ...list]);
   }
   for (const [code, list] of rowsByCode) {
-    const sched = del.schedule.get(code);
+    const sched = schedByBase.get(code);
     if (!sched?.length) continue;
     const target = [...list].sort((a, b) => b.fcInternal - a.fcInternal)[0];
     target.batches = sched.map((s) => ({ qty: s.qty, date: s.date, note: s.note ?? `Lịch trả hàng dòng ${s.row}` }));

@@ -24,9 +24,13 @@ function stockTotal(north: number | null, south: number | null, fallback: number
   return (north ?? 0) + (south ?? 0);
 }
 
-/** Tính nháp sell-in cho 1 ngày từ file đã import: chỉ những ô khác với số đã lưu */
-function sellInDrafts(board: MonthBoardDTO, imp: SellInImport, date: string): Record<number, string> {
-  const fromFile = imp.byDate[date] ?? {};
+/** Sell-in lấy từ file cho 1 ngày: cả file cộng vào ngày đang chọn, hoặc theo ngày đơn hàng trong file */
+function sellInFromFile(imp: SellInImport, date: string, mode: SellMode): Record<number, number> {
+  return mode === 'selected' ? imp.total : (imp.byDate[date] ?? {});
+}
+
+/** Tính nháp sell-in cho 1 ngày: chỉ những ô khác với số đã lưu */
+function sellInDrafts(board: MonthBoardDTO, fromFile: Record<number, number>, date: string): Record<number, string> {
   const out: Record<number, string> = {};
   for (const row of board.rows) {
     const saved = board.entries.find((e) => e.planRowId === row.id && e.date === date)?.sellIn ?? null;
@@ -37,6 +41,8 @@ function sellInDrafts(board: MonthBoardDTO, imp: SellInImport, date: string): Re
   return out;
 }
 
+type SellMode = 'selected' | 'byDate';
+
 export function DailyPage() {
   const { monthId, asOf } = useAppState();
   const { data, isLoading, error } = useBoard();
@@ -44,7 +50,22 @@ export function DailyPage() {
   const [date, setDate] = useState(asOf);
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [msg, setMsg] = useState<string | null>(null);
-  const [sellImp, setSellImp] = useState<(SellInImport & { fileName: string }) | null>(null);
+  const [sellImp, setSellImp] = useState<(SellInImport & { fileName: string; appliedTo: string }) | null>(null);
+  const [sellMode, setSellModeState] = useState<SellMode>(() => {
+    try {
+      return (localStorage.getItem('sellMode') as SellMode) || 'selected';
+    } catch {
+      return 'selected';
+    }
+  });
+  const setSellMode = (m: SellMode) => {
+    setSellModeState(m);
+    try {
+      localStorage.setItem('sellMode', m);
+    } catch {
+      /* ignore */
+    }
+  };
   const [stockImp, setStockImp] = useState<(StockImport & { fileName: string; date: string }) | null>(null);
   const [includePending, setIncludePending] = useState(false);
   const sellRef = useRef<HTMLInputElement>(null);
@@ -114,8 +135,8 @@ export function DailyPage() {
   });
 
   // ---------- Import sell-in ----------
-  const applySellIn = (imp: SellInImport, d: string, board: MonthBoardDTO) => {
-    const vals = sellInDrafts(board, imp, d);
+  const applySellIn = (imp: SellInImport, d: string, board: MonthBoardDTO, mode: SellMode) => {
+    const vals = sellInDrafts(board, sellInFromFile(imp, d, mode), d);
     setDrafts((prev) => {
       const next = { ...prev };
       for (const [id, v] of Object.entries(vals)) next[Number(id)] = { ...next[Number(id)], sellIn: v };
@@ -130,12 +151,12 @@ export function DailyPage() {
       fd.append('monthId', monthId!);
       fd.append('file', file);
       fd.append('includePending', String(includePending));
-      return api.importSellIn(fd).then((r) => ({ ...r, fileName: file.name }));
+      return api.importSellIn(fd).then((r) => ({ ...r, fileName: file.name, appliedTo: date }));
     },
     onSuccess: (r) => {
       setSellImp(r);
-      const changed = data ? applySellIn(r, date, data) : 0;
-      setMsg(`Sell-in: đã điền ${changed} ô cho ngày ${dm(date)}`);
+      const changed = data ? applySellIn(r, date, data, sellMode) : 0;
+      setMsg(sellMode === 'selected' ? `Sell-in: đã điền toàn bộ file vào ngày ${dm(date)} (${changed} ô)` : `Sell-in: đã điền ${changed} ô cho ngày ${dm(date)}`);
     },
   });
 
@@ -143,7 +164,7 @@ export function DailyPage() {
     mutationFn: () => {
       const list: Partial<EntryDTO>[] = [];
       for (const d of monthDays(monthId!)) {
-        for (const [id, v] of Object.entries(sellInDrafts(data!, sellImp!, d))) {
+        for (const [id, v] of Object.entries(sellInDrafts(data!, sellInFromFile(sellImp!, d, 'byDate'), d))) {
           list.push({ planRowId: Number(id), date: d, sellIn: parseNum(v) });
         }
       }
@@ -212,8 +233,10 @@ export function DailyPage() {
     setMsg(null);
     setDate(d);
     // File sell-in đã import có số của nhiều ngày: tự điền cho ngày mới chọn
-    if (sellImp && data) {
-      const changed = applySellIn(sellImp, d, data);
+    // Chỉ khi chọn "theo ngày đơn hàng trong file": đổi ngày thì tự điền số của ngày đó.
+    // Chế độ "ghi vào ngày đang chọn" không tự điền sang ngày khác để tránh cộng trùng.
+    if (sellImp && data && sellMode === 'byDate') {
+      const changed = applySellIn(sellImp, d, data, 'byDate');
       if (changed) setMsg(`Sell-in: đã điền ${changed} ô cho ngày ${dm(d)} từ file ${sellImp.fileName}`);
     }
   };
@@ -317,6 +340,15 @@ export function DailyPage() {
           <Button variant="secondary" onClick={() => sellRef.current?.click()} disabled={sellM.isPending} title="Import file Bảng kê đơn đặt hàng bán">
             <FileSpreadsheet size={16} className="text-emerald-600" /> {sellM.isPending ? 'Đang đọc…' : 'Sell-in'}
           </Button>
+          <select
+            value={sellMode}
+            onChange={(e) => setSellMode(e.target.value as SellMode)}
+            className="rounded-md border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-700 outline-none focus:border-brand-500"
+            title="Cách lấy sell-in từ file bảng kê"
+          >
+            <option value="selected">Cả file → ngày đang chọn</option>
+            <option value="byDate">Theo ngày đơn hàng trong file</option>
+          </select>
           <label className="flex items-center gap-1 text-xs text-slate-600" title="Tính cả các đơn đang ở trạng thái Chờ duyệt">
             <input type="checkbox" checked={includePending} onChange={(e) => setIncludePending(e.target.checked)} />
             +chờ duyệt
@@ -387,7 +419,20 @@ export function DailyPage() {
         {sellImp && (
           <div className="rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-1.5 text-xs text-slate-700">
             <div className="flex flex-wrap items-center gap-2">
-              <b>Sell-in:</b> {sellImp.fileName} · {n(sellImp.summary.matchedQty)} SP khớp, {sellDatesInMonth.length} ngày
+              <b>Sell-in:</b> {sellImp.fileName} · {n(sellImp.summary.matchedQty)} SP khớp
+              {sellMode === 'selected' ? (
+                <>
+                  {' '}
+                  → ghi vào <b>{dm(sellImp.appliedTo)}</b>
+                  {sellImp.fileDates.count > 1 && sellImp.fileDates.min && sellImp.fileDates.max && (
+                    <span className="rounded bg-amber-100 px-1 text-amber-800" title="Nếu file là lũy kế nhiều ngày thì sell-in ngày này sẽ bị cộng trùng với các ngày trước">
+                      file có đơn từ {dm(sellImp.fileDates.min)} đến {dm(sellImp.fileDates.max)}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>, {sellDatesInMonth.length} ngày</>
+              )}
               {sellImp.summary.pendingQty > 0 && <> · bỏ {n(sellImp.summary.pendingQty)} SP chờ duyệt</>}
               {(sellImp.unmatchedCustomers.length > 0 || sellImp.unmatchedProducts.length > 0) && (
                 <details className="inline">
@@ -413,7 +458,7 @@ export function DailyPage() {
                 </details>
               )}
               <span className="flex-1" />
-              <Button
+              {sellMode === 'byDate' && <Button
                 variant="secondary"
                 className="py-0.5! text-xs"
                 disabled={saveAllSellIn.isPending}
@@ -422,7 +467,7 @@ export function DailyPage() {
                 }}
               >
                 {saveAllSellIn.isPending ? 'Đang lưu…' : 'Lưu sell-in cả tháng'}
-              </Button>
+              </Button>}
               <button className="text-slate-400 hover:text-slate-600" onClick={() => setSellImp(null)} title="Đóng">
                 <X size={14} />
               </button>

@@ -50,10 +50,7 @@ export function parseSellIn(wb: ExcelJS.Workbook, monthId: string) {
       const qty = int(getCell(ws, r, cQty!));
       const date = parseDate(getCell(ws, r, cDate!), y);
       if (!code || !qty || !date) continue;
-      if (!date.startsWith(monthId)) {
-        outside++;
-        continue;
-      }
+      if (!date.startsWith(monthId)) outside++;
       const customerName = (cCust && text(getCell(ws, r, cCust))) || (cCustDetail && text(getCell(ws, r, cCustDetail))) || '';
       const status = cStatus ? text(getCell(ws, r, cStatus)) : '';
       lines.push({ customerName, productCode: code, date, qty, pending: /chờ/i.test(status) });
@@ -109,6 +106,8 @@ const CUSTOMER_ALIASES: { match: RegExp; keys: string[] }[] = [
   { match: /DIENMAYXANH|DMX/, keys: ['DMX'] },
   { match: /CAOPHONG/, keys: ['CP', 'CAOPHONG'] },
   { match: /MRDIY/, keys: ['MRDIY'] },
+  // Thiso Retail là đơn vị vận hành Emart
+  { match: /THISO|EMART/, keys: ['EMART'] },
 ];
 
 /** Trả về các khách trong kế hoạch có thể ứng với tên khách trong file, theo thứ tự ưu tiên */
@@ -125,10 +124,14 @@ export function matchCustomers(fileName: string, planCustomers: string[]): strin
   return [];
 }
 
-/** Bỏ hậu tố kiểu "-DG", ".CM" để khớp mã: 2353718E-DG -> 2353718E */
-export function codeVariants(code: string): string[] {
-  const out = [code];
+/** Mã gốc: bỏ hậu tố kiểu "-DG", ".CM" (2353718E-DG -> 2353718E) */
+export function baseCode(code: string): string {
   const m = code.match(/^(.+?)[-.][A-Z]{1,3}$/);
-  if (m) out.push(m[1]);
-  return out;
+  return m ? m[1] : code;
+}
+
+/** Các cách viết của 1 mã để so khớp: nguyên mã, rồi mã gốc */
+export function codeVariants(code: string): string[] {
+  const b = baseCode(code);
+  return b === code ? [code] : [code, b];
 }

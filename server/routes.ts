@@ -7,7 +7,7 @@ import { loadBoard } from './board';
 import { exportBoard } from './export';
 import { getSettings, prisma, saveSettings } from './db';
 import { buildPreview, commitPreview, loadWorkbook } from './import';
-import { codeVariants, matchCustomers, parseSellIn, parseStock } from './import/daily';
+import { baseCode, codeVariants, matchCustomers, parseSellIn, parseStock } from './import/daily';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 const monthIdRe = /^\d{4}-\d{2}$/;
@@ -129,10 +129,20 @@ api.post(
     const { sheet, lines, outside } = parseSellIn(wb, monthId);
     const rows = await planRowsOf(monthId);
     const customers: string[] = [...new Set<string>(rows.map((r) => r.customer))];
-    const byKey = new Map<string, number>(rows.map((r) => [`${r.customer}||${r.productCode}`, r.id]));
+    // Khớp theo mã đầy đủ, hoặc theo mã gốc (FC ghi 2353718E-DG, bảng kê ghi 2353718E)
+    const byKey = new Map<string, number>();
+    for (const r of rows) byKey.set(`${r.customer}||${r.productCode}`, r.id);
+    for (const r of rows) {
+      const k = `${r.customer}||${baseCode(r.productCode)}`;
+      if (!byKey.has(k)) byKey.set(k, r.id);
+    }
     const custCache = new Map<string, string[]>();
 
     const byDate: Record<string, Record<number, number>> = {};
+    /** Tổng toàn bộ file (mọi ngày đơn hàng) theo dòng kế hoạch – dùng khi ghi cả file vào 1 ngày */
+    const total: Record<number, number> = {};
+    let minDate = '';
+    let maxDate = '';
     const unCust = new Map<string, number>();
     const unProd = new Map<string, { customer: string; code: string; qty: number }>();
     let matchedQty = 0;
@@ -163,13 +173,20 @@ api.post(
         unProd.set(k, cur);
         continue;
       }
-      byDate[l.date] ??= {};
-      byDate[l.date][id] = (byDate[l.date][id] ?? 0) + l.qty;
+      total[id] = (total[id] ?? 0) + l.qty;
+      if (!minDate || l.date < minDate) minDate = l.date;
+      if (!maxDate || l.date > maxDate) maxDate = l.date;
+      if (l.date.startsWith(monthId)) {
+        byDate[l.date] ??= {};
+        byDate[l.date][id] = (byDate[l.date][id] ?? 0) + l.qty;
+      }
       matchedQty += l.qty;
     }
     res.json({
       sheet,
       byDate,
+      total,
+      fileDates: { min: minDate || null, max: maxDate || null, count: new Set(lines.map((l) => l.date)).size },
       dates: Object.keys(byDate).sort(),
       summary: { lines: lines.length, matchedQty, pendingQty, outside },
       unmatchedCustomers: [...unCust.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty),
@@ -192,6 +209,8 @@ api.post(
     const byCustCode = new Map<string, typeof rows>();
     for (const r of rows) {
       byCode.set(r.productCode, [...(byCode.get(r.productCode) ?? []), r]);
+      const b = baseCode(r.productCode);
+      if (b !== r.productCode) byCode.set(b, [...(byCode.get(b) ?? []), r]);
       if (r.customerCode) byCustCode.set(r.customerCode, [...(byCustCode.get(r.customerCode) ?? []), r]);
     }
     const out: { planRowId: number; north: number; south: number; total: number }[] = [];
